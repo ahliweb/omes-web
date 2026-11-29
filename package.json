@@ -18,6 +18,9 @@
     "apps/*",
     "packages/*"
   ],
+  "overrides": {
+    "@emnapi/runtime": "1.11.3"
+  },
   "scripts": {
     "dev": "cd apps/storefront && bun run dev",
     "build": "cd apps/storefront && bun run build",

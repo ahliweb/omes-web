@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](alur-kerja-pengembangan.md)
 
-<!-- i18n-source-hash: sha256:728f03fb797e8c528efb0b33982b9eaf0336e517c8f192849f23caa4921bc16e -->
+<!-- i18n-source-hash: sha256:14d9c4890b144db027056dea8b4a319553096bc4b01872780ec3f8112fb1a4c7 -->
 
 # Alur kerja pengembangan
 
@@ -147,7 +147,7 @@ Job tunggalnya, `keamanan / sast-rahasia-dependensi`, berjalan di runner GitHub-
 
 1. **gitleaks** (versi dipin, checksum diverifikasi, `--redact`) hanya atas rentang commit: `base..head` untuk PR, rentang yang di-push untuk push. Seluruh riwayat dipindai sekali, di luar workflow, saat adopsi; hasilnya sengaja tidak ditulis di mana pun di repo publik ini.
 2. **OpenGrep** SAST (`v2.1.0`, binary dipin dengan SHA256) lewat `tools/ci/sast/opengrep-scan.ts`, dengan salinan `opengrep/opengrep-rules` (212 aturan: semua `.yaml`/`.yml` aturan di `javascript/` dan `typescript/` (203) serta `yaml/github-actions/` (9), tanpa fixture `*.test.yaml`, plus `LICENSE`-nya, tercatat di `tools/ci/sast/rules/SUMBER.md`) dan aturan milik repo di `tools/ci/sast/rules/lokal/`. Aturan Semgrep Registry tidak dipakai. Kode keluar `1` hanya untuk temuan `ERROR` yang fingerprint-nya tidak ada di `tools/ci/sast/baseline.json`; `WARNING` dan `INFO` hanya dilaporkan; `2` adalah kegagalan alat dan gagal tertutup. Dikecualikan dari pemindaian, selain bawaan skrip (keluaran dependensi, build, graf, dan laporan): `apps/cms/data` (dataset tersalin) dan katalog i18n hasil generate.
-3. **Audit dependensi** tidak diulang: `bun audit --audit-level=low` berjalan di `ci.yml` ("Dependency audit"). Job memasang Bun (`1.4.2`, sama dengan `packageManager`) hanya untuk menjalankan pemindai.
+3. **Audit dependensi** tidak diulang: `bun audit --audit-level=low` berjalan di `ci.yml` ("Dependency audit"). Job memasang Bun (`1.4.4`, sama dengan `packageManager`) hanya untuk menjalankan pemindai.
 
 **Baseline hanya boleh menyusut.** Ia dibuat sekali saat adopsi dari temuan sebuah run GitHub-hosted (tiap entri berisi aturan, path, dan fingerprint baris temuan, sehingga tahan pergeseran baris) dan setiap entri punya alasan. Skrip tidak pernah menambah entri; menambah entri adalah edit tangan yang ditinjau dan beralasan, dan `bun tools/ci/sast/opengrep-scan.ts baseline --rapikan` membuang entri yang sudah tidak cocok. Baseline adalah daftar untuk triase, bukan persetujuan: temuan di dalamnya tidak dinilai aman.
 

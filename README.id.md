@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:b852e79a5c6b17d7929e4766d23c94737b8fbdadffa714c09221e0e0fc04a889 -->
+<!-- i18n-source-hash: sha256:8f665042d6b4cd884407a9d449f763ce86c0d26b00bd4a3846988f2f78ab6ea0 -->
 
 [![CI](https://github.com/ahliweb/omes-web/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ahliweb/omes-web/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE) [![runtime](https://img.shields.io/badge/runtime-Bun-blue?logo=bun&logoColor=white)](https://bun.sh)
 

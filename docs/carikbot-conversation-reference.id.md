@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](carikbot-conversation-reference.md)
 
-<!-- i18n-source-hash: sha256:8685695edb9783f61e670335365929baf7495cb7ece65b0ac67dbb7e132c2ffa -->
+<!-- i18n-source-hash: sha256:1e289f0c9635f5c73dcd11ded52e8c2338db915c0f374e511f250d98b78dc2cc -->
 
 # Referensi Konsep CarikBot — Percakapan, Layanan, dan Batas Arsitektur
 

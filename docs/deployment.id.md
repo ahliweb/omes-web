@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deployment.md)
 
-<!-- i18n-source-hash: sha256:9ac60bdb2981210fee4573b214219163adb399e3fc4ef62f101eb1ea56c590d8 -->
+<!-- i18n-source-hash: sha256:90d8b232f41bd10668d18d5e0e3f26b69d8260a25924c2b121d0e2c9a5f4dea0 -->
 
 # Deployment
 

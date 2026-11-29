@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](arsitektur.md)
 
-<!-- i18n-source-hash: sha256:d9778bf3f42f20f49e7732eba6a6549381d7aece2cd69f10ca47118b71f9d734 -->
+<!-- i18n-source-hash: sha256:e7adc3a085ae9b5576de994e462d3d34ae4b6fc68a9fb850d0f090fd244b2939 -->
 
 # Arsitektur
 

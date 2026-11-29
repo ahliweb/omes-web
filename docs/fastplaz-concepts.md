@@ -1,3 +1,5 @@
+🇬🇧 English (source) · 🇮🇩 [Bahasa Indonesia](fastplaz-concepts.id.md)
+
 # OMES-Web product Control Center display — FastPlaz concepts, repository-specific architecture
 
 ## Document control

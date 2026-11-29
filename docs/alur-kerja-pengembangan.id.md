@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](alur-kerja-pengembangan.md)
 
-<!-- i18n-source-hash: sha256:d106a261249a2d2b2d6f05dcf51d57542e4df4df0a583ae1e1aa2fb080da10eb -->
+<!-- i18n-source-hash: sha256:728f03fb797e8c528efb0b33982b9eaf0336e517c8f192849f23caa4921bc16e -->
 
 # Alur kerja pengembangan
 

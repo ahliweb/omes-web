@@ -3,30 +3,44 @@
   "entri": [
     {
       "rule": "javascript.browser.security.insecure-document-method",
+      "path": "apps/cms/design/redesain-ui-ux-2026-10/support.js",
+      "fingerprint": "f60a134bcd098a658d51f610f5b19f25666599a65e2aefb492256495dfbeb9d8",
+      "alasan": "disetujui pemilik 2026-11-29 (omes-web #46, sinkron awcms feb9332b): prototipe desain statis upstream, tidak ikut build runtime",
+      "baris": 470
+    },
+    {
+      "rule": "javascript.browser.security.insecure-innerhtml",
+      "path": "apps/cms/design/redesain-ui-ux-2026-10/support.js",
+      "fingerprint": "5e0a20167b5d7d2030753ad869a9d164a4f56cb291317eb06621ef5c4df3afc9",
+      "alasan": "disetujui pemilik 2026-11-29 (omes-web #46, sinkron awcms feb9332b): prototipe desain statis upstream, tidak ikut build runtime",
+      "baris": 470
+    },
+    {
+      "rule": "javascript.browser.security.insecure-document-method",
       "path": "apps/cms/public/js/blog-preview-overlay.js",
-      "fingerprint": "0df91b3077278ebddb5f7fc1e239a3d7850b724c8f9b364c8530e7f84b2b70a7",
-      "alasan": "temuan lama saat adopsi 2026-11-26",
+      "fingerprint": "86522a7ab0ccb89e65d5c358bf9cd34d93a5f2336f57cb7cc9b8c3025df3e677",
+      "alasan": "disetujui pemilik 2026-11-29 (omes-web #46, sinkron awcms feb9332b): bundle hasil generate dari src/lib/ui/blog-preview-overlay.ts; teks di-escape (& < > \") sebelum masuk HTML; menggantikan entri adopsi lama yang basi karena bundle diregenerasi",
       "baris": 6
     },
     {
       "rule": "javascript.browser.security.insecure-document-method",
       "path": "apps/cms/public/js/blog-preview-overlay.js",
-      "fingerprint": "bad9afe27e4ddfa2ec0d4a201eee32c7e21e52736e47095e8cdfbe8f716460c5",
-      "alasan": "temuan lama saat adopsi 2026-11-26",
+      "fingerprint": "9bc3b21ccc737c1748aee640942e823822ff529515f09870ef97e4d2db448215",
+      "alasan": "disetujui pemilik 2026-11-29 (omes-web #46, sinkron awcms feb9332b): bundle hasil generate dari src/lib/ui/blog-preview-overlay.ts; teks di-escape (& < > \") sebelum masuk HTML; menggantikan entri adopsi lama yang basi karena bundle diregenerasi",
       "baris": 6
     },
     {
       "rule": "javascript.browser.security.insecure-innerhtml",
       "path": "apps/cms/public/js/blog-preview-overlay.js",
-      "fingerprint": "5f9f7d249f7d746d9a473e170d33f25e9e89aa09f56b7cf4a24ac680b8a6bbdf",
-      "alasan": "temuan lama saat adopsi 2026-11-26",
+      "fingerprint": "39e54d9206c8966c92442a1f6aa0ca2b1824fcd4e040e5f2a499f774aeb7475e",
+      "alasan": "disetujui pemilik 2026-11-29 (omes-web #46, sinkron awcms feb9332b): bundle hasil generate dari src/lib/ui/blog-preview-overlay.ts; teks di-escape (& < > \") sebelum masuk HTML; menggantikan entri adopsi lama yang basi karena bundle diregenerasi",
       "baris": 6
     },
     {
       "rule": "javascript.browser.security.insecure-innerhtml",
       "path": "apps/cms/public/js/blog-preview-overlay.js",
-      "fingerprint": "78e72fc53ee4f6908c186f9e36c25bfceacfb39102bff682aeeb596f475dfb31",
-      "alasan": "temuan lama saat adopsi 2026-11-26",
+      "fingerprint": "92de78e74cf7d0483fa064b1cea69f46a9894a228f884c50c750e50be3cbe60d",
+      "alasan": "disetujui pemilik 2026-11-29 (omes-web #46, sinkron awcms feb9332b): bundle hasil generate dari src/lib/ui/blog-preview-overlay.ts; teks di-escape (& < > \") sebelum masuk HTML; menggantikan entri adopsi lama yang basi karena bundle diregenerasi",
       "baris": 6
     },
     {
@@ -42,6 +56,13 @@
       "fingerprint": "22cce9f64d728f089f8eb1bd907a5da3a91aafc3913989f5181eb556d382b47b",
       "alasan": "temuan lama saat adopsi 2026-11-26",
       "baris": 80
+    },
+    {
+      "rule": "javascript.node-crypto.security.gcm-no-tag-length",
+      "path": "apps/cms/src/lib/security/field-encryption.ts",
+      "fingerprint": "9a4f205acfa2d15ec079d5134395b29d8868b0939bef743ff5b47702e548c8d1",
+      "alasan": "disetujui pemilik 2026-11-29 (omes-web #46, sinkron awcms feb9332b): panjang tag divalidasi tepat 16 byte (TAG_BYTE_LENGTH) sebelum setAuthTag; hardening authTagLength diusulkan ke upstream",
+      "baris": 349
     },
     {
       "rule": "javascript.node-crypto.security.gcm-no-tag-length",
@@ -84,6 +105,20 @@
       "fingerprint": "a6aecff59437a1ffbe05392acb5287ecf631763cb2f4ecd5e0261a87a7d292ad",
       "alasan": "temuan lama saat adopsi 2026-11-26",
       "baris": 110
+    },
+    {
+      "rule": "typescript.lang.correctness.useless-ternary",
+      "path": "apps/cms/src/modules/hr-commission/domain/hr-commission-decimal.ts",
+      "fingerprint": "bd89f2b2d19059940d547f34212f412a835f94b58e26ed3733951d47774b7d8d",
+      "alasan": "disetujui pemilik 2026-11-29 (omes-web #46, sinkron awcms feb9332b): positif palsu: increment ? 1n : 0n adalah konversi boolean ke bigint",
+      "baris": 148
+    },
+    {
+      "rule": "typescript.lang.correctness.useless-ternary",
+      "path": "apps/cms/src/modules/tax/domain/decimal.ts",
+      "fingerprint": "88ac60a8bd566b56bf75e7a5b571d327f8c23a542121606c0fec21f00812f529",
+      "alasan": "disetujui pemilik 2026-11-29 (omes-web #46, sinkron awcms feb9332b): positif palsu: increment ? 1n : 0n adalah konversi boolean ke bigint",
+      "baris": 228
     },
     {
       "rule": "typescript.lang.correctness.useless-ternary",

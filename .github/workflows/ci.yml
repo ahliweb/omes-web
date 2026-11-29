@@ -183,11 +183,14 @@ jobs:
     name: check-cms
     needs: check
     runs-on: ubuntu-latest
-    # 45, not 20: the 8ceb80ea subtree sync (issue #17) grew apps/cms's
-    # DB-gated integration suite (63 upstream migrations, eight new modules)
-    # from ~9 min to ~20 min of wall time on a hosted runner, so a 20-minute
-    # ceiling cancelled a healthy run. Still a ceiling, not a target.
-    timeout-minutes: 45
+    # 60, not 20: the feb9332b subtree sync (issue #17) grew apps/cms's
+    # DB-gated integration suite (125 upstream migrations, sixteen new
+    # modules, 3,491 tests) from ~9 min to ~33 min of wall time on a hosted
+    # runner. Two runs of the same code then took ~35 min and more than 45 min
+    # (cancelled at the previous 45-minute ceiling with 3,387 of 3,491 tests
+    # done and no failure), so the ceiling needs the headroom for runner
+    # variance. Still a ceiling, not a target.
+    timeout-minutes: 60
 
     services:
       postgres:

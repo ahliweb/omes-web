@@ -58,6 +58,8 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           SEBELUM: ${{ github.event.before }}
           SESUDAH: ${{ github.sha }}
+          # Harus sama dengan "upstream" di ops/awcms-subtree.json.
+          UPSTREAM_AWCMS: https://github.com/ahliweb/awcms.git
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"
@@ -76,6 +78,19 @@ jobs:
           else
             rentang="-1 ${SESUDAH}"
           fi
+          # Riwayat upstream subtree apps/cms (ahliweb/awcms) tidak dipindai ulang di sini
+          # (keputusan pemilik 2026-11-29): sinkron subtree membawa ratusan commit upstream
+          # ke rentang PR, termasuk fixture token uji. Yang dikecualikan hanya commit yang
+          # benar-benar ada di main upstream: grafiknya diambil langsung dari GitHub (commit
+          # saja, tanpa tree/blob), BUKAN dari ops/awcms-subtree.json di head PR, supaya PR
+          # tidak bisa menyembunyikan commit miliknya sendiri. Commit omes-web, termasuk
+          # merge commit sinkron dan resolusi konfliknya, tetap dipindai. Gagal tertutup:
+          # bila fetch upstream gagal, langkah ini gagal.
+          if [ "$rentang" != "-1 ${SESUDAH}" ]; then
+            git fetch --no-tags --filter=tree:0 "$UPSTREAM_AWCMS" "+refs/heads/main:refs/remotes/upstream-awcms/main"
+            rentang="${rentang} ^refs/remotes/upstream-awcms/main"
+          fi
+          echo "rentang gitleaks: ${rentang}"
           # --redact: nilai rahasia tidak dicetak ke log. Tambahkan --config <berkas> bila repo punya aturan sendiri.
           "$tmp/gitleaks" git --no-banner --redact --verbose --log-opts="$rentang" .
 

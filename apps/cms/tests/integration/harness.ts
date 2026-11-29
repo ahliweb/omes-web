@@ -69,7 +69,7 @@
  * ------------------------------------------------------------------------
  * `ci.yml`'s `quality` job runs `bun test` with NO Postgres service and no
  * `DATABASE_URL`, so `integrationEnabled` is false there and every suite
- * skips cleanly. Two pipelines DO provide a `postgres:18.4` service, set
+ * skips cleanly. Two pipelines DO provide a `postgres:18.6` service, set
  * `DATABASE_URL`, and migrate before executing this suite for real:
  * `ci.yml`'s dedicated `integration-tests` job (`bun test tests/integration/`
  * — scoped to exactly these 4 harness-based files, added alongside this
@@ -114,6 +114,16 @@ import {
 import { resetDatabaseCircuitBreakerForTests } from "../../src/lib/database/circuit-breaker";
 import { resetWorkClassGatesForTests } from "../../src/lib/database/work-class";
 import { resetRateLimitForTests } from "../../src/lib/security/rate-limit";
+import {
+  PUBLIC_FORM_NAMES,
+  PUBLIC_FORM_ROUTE_FORMS,
+  solvePublicFormChallengeForTests
+} from "../../src/lib/security/public-form-challenge";
+import { installExtensionPointSource } from "../../src/modules/_shared/extension-point-source";
+import { listModules } from "../../src/modules";
+
+// Every harness-based suite is a composition root of its own process (ADR-0164).
+installExtensionPointSource(listModules);
 
 /**
  * Captured at module load. The privileged/admin connection string the CI
@@ -196,6 +206,22 @@ function ownerUrl(): string {
   return buildUrl(EPHEMERAL_DATABASE, OWNER_ROLE, OWNER_ROLE_PASSWORD);
 }
 
+/**
+ * For suites that need a SECOND database on the same cluster (the restore drill,
+ * Issue #968): the fixture-password URL of `awcms_app` / the superuser for any
+ * database name. Exported rather than re-derived so the fixture passwords stay
+ * in one place.
+ */
+export function appRoleUrlForDatabase(database: string): string {
+  return buildUrl(database, APP_ROLE_NAME, APP_ROLE_PASSWORD);
+}
+
+export function adminUrlForDatabase(database: string): string {
+  return buildUrl(database);
+}
+
+export const EPHEMERAL_DATABASE_NAME = EPHEMERAL_DATABASE;
+
 /** Connection string of the ephemeral database, as least-privilege `awcms_app`. */
 function appUrl(): string {
   return buildUrl(EPHEMERAL_DATABASE, APP_ROLE_NAME, APP_ROLE_PASSWORD);
@@ -248,6 +274,29 @@ export function getAdminSql(): Bun.SQL {
 }
 
 /**
+ * Re-scopes a channel account the way a defect or a compromised owner role
+ * could: with the identity guard switched off inside ONE transaction. Since
+ * #1215 the guard refuses a scope rewrite for EVERY role (sql/398), so a
+ * scenario that needs "the scope changed after a child was registered" must
+ * disable it here; production trigger stays untouched. `null` clears the scope.
+ */
+export async function rescopeChannelAccount(
+  id: string,
+  scope: { type: string; id: string } | null
+): Promise<void> {
+  await getAdminSql().begin(async (tx) => {
+    await tx`ALTER TABLE awcms_channel_accounts DISABLE TRIGGER awcms_channel_accounts_identity_guard`;
+    await tx`
+      UPDATE awcms_channel_accounts
+      SET business_scope_type = ${scope?.type ?? null},
+          business_scope_id = ${scope?.id ?? null}
+      WHERE id = ${id}
+    `;
+    await tx`ALTER TABLE awcms_channel_accounts ENABLE TRIGGER awcms_channel_accounts_identity_guard`;
+  });
+}
+
+/**
  * The connection that OWNS every table — non-superuser, NOBYPASSRLS, and the
  * migration owner. The only posture in which `FORCE ROW LEVEL SECURITY`
  * (migration 017 / PR #139) is what stands between two tenants' rows, so every
@@ -280,6 +329,17 @@ export function getAppRoleSql(): Bun.SQL {
   }
 
   return appRoleSql;
+}
+
+/**
+ * A NEW pool of `max` connections to the ephemeral database as the runtime role
+ * (`awcms_app`, else the non-superuser owner), for tests that must put MANY
+ * transactions in flight at once. `getRuntimeSql()` holds 4 connections, so a
+ * race of 20 contenders on it would run five at a time and prove nothing about
+ * real concurrency. The CALLER owns the pool and must `close()` it.
+ */
+export function createRuntimePool(max: number): Bun.SQL {
+  return new Bun.SQL(appRoleActivated ? appUrl() : ownerUrl(), { max });
 }
 
 /**
@@ -475,6 +535,22 @@ async function activateWorkerRole(): Promise<void> {
 }
 
 /**
+ * Re-asserts the LOGIN grant on the two cluster-scoped runtime roles. They are
+ * shared by every process on the cluster, and another process's teardown puts
+ * them back to NOLOGIN, so a LONG-running consumer (the `bench:booking`
+ * benchmark, minutes) that opens a NEW connection late can find them shut.
+ * Idempotent and the same statement setup runs; a short test file never needs it.
+ */
+export async function reassertRuntimeRoleLogins(): Promise<void> {
+  if (!integrationEnabled) {
+    return;
+  }
+
+  await activateAppRole();
+  await activateWorkerRole();
+}
+
+/**
  * `beforeAll` entry point for WORLD-1 files. Ref-counted + memoized: the first
  * caller provisions role + database + schema + `awcms_app`; later files reuse
  * it until the ref-count drops to zero. Does NOT touch `process.env`.
@@ -502,7 +578,7 @@ export async function setupIntegrationDatabase(): Promise<void> {
 /**
  * `afterAll` entry point for WORLD-1 files. The last to release drops the
  * database and the owner role — a single-use database cleaned up after itself,
- * exactly as the `postgres:18.4` CI service is thrown away after the job.
+ * exactly as the `postgres:18.6` CI service is thrown away after the job.
  */
 export async function teardownIntegrationDatabase(): Promise<void> {
   if (!integrationEnabled) {
@@ -537,6 +613,9 @@ export async function teardownIntegrationDatabase(): Promise<void> {
  * make the next migration run replay everything) and `awcms_permissions` (the
  * global ABAC seed catalog INSERTed by migrations — wiping it would silently
  * break every access check and turn real 200s into misleading 403s).
+ * `awcms_email_worker_categories` (sql/410, ADR-0164) is preserved for the same
+ * reason: it is migration-seeded data, and wiping it would make the worker
+ * guard refuse every category, the hr notices included.
  *
  * ALSO resets the two pieces of PROCESS-GLOBAL in-memory state `withTenant`
  * consults on every call: the database circuit breaker and the work-class
@@ -562,7 +641,8 @@ async function truncateAwcmsTables(sql: Bun.SQL): Promise<void> {
     SELECT tablename FROM pg_tables
     WHERE schemaname = 'public'
       AND tablename LIKE 'awcms\\_%'
-      AND tablename NOT IN ('awcms_schema_migrations', 'awcms_permissions')
+      AND tablename NOT IN ('awcms_schema_migrations', 'awcms_permissions',
+                            'awcms_email_worker_categories')
   `) as { tablename: string }[];
 
   if (rows.length === 0) {
@@ -714,6 +794,27 @@ export async function assertRejected(
   throw new Error(`Expected PostgreSQL to reject ${what}, but it succeeded.`);
 }
 
+/**
+ * {@link assertRejected} for a statement issued INSIDE a transaction
+ * (Issue #1099). A rejected statement aborts the whole transaction, so a test
+ * that catches the rejection and lets the callback return normally gets a
+ * `COMMIT` on an aborted transaction: silently a `ROLLBACK` up to Bun 1.4.2,
+ * `ERR_POSTGRES_COMMIT_ROLLED_BACK` from Bun 1.4.3. Running the statement in a
+ * savepoint rolls only that statement back and leaves the transaction valid, so
+ * the test behaves the same on both. Pass the statement as a function of the
+ * savepoint handle: `assertRejectedInSavepoint(tx, (sp) => sp\`INSERT …\`, "…")`.
+ */
+export async function assertRejectedInSavepoint(
+  tx: Bun.TransactionSQL,
+  run: (sp: Bun.SQL) => Promise<unknown>,
+  what: string
+): Promise<Error> {
+  return assertRejected(
+    tx.savepoint((sp) => run(sp)),
+    what
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Cookie jar — only login/logout write cookies, but `resolveAuthInputs` reads
 // them on every guarded route, so a jar must always be present.
@@ -755,6 +856,14 @@ export type InvokeOptions = {
   params?: Record<string, string>;
   locals?: Record<string, unknown>;
   cookies?: CookieJar;
+  /**
+   * Public-form challenge (Issue #1353). By default `invoke` adds a SOLVED
+   * challenge to the JSON body of a platform pre-session form when a challenge
+   * provider is on and offers `solveForTests`, so a suite needs no per-route
+   * edit. `false` opts out (to test the refusal); fields already in `body` are
+   * never overwritten. A no-op when no provider is on (the default).
+   */
+  challenge?: false;
 };
 
 export type InvokeResult<T = unknown> = {
@@ -762,6 +871,41 @@ export type InvokeResult<T = unknown> = {
   body: T;
   response: Response;
 };
+
+const INVITATION_ACCEPT_PATH = /^\/api\/v1\/auth\/invitations\/[^/]+\/accept$/;
+
+async function withSolvedChallenge(
+  options: InvokeOptions,
+  method: string,
+  path: string
+): Promise<unknown> {
+  const body = options.body;
+  const pathname = path.split("?")[0] ?? path;
+  const formName = INVITATION_ACCEPT_PATH.test(pathname)
+    ? PUBLIC_FORM_NAMES.invitationAccept
+    : PUBLIC_FORM_ROUTE_FORMS[pathname];
+
+  if (
+    options.challenge === false ||
+    method === "GET" ||
+    formName === undefined ||
+    typeof body !== "object" ||
+    body === null ||
+    Array.isArray(body)
+  ) {
+    return body;
+  }
+
+  const tenantHeader = Object.entries(options.headers ?? {}).find(
+    ([name]) => name.toLowerCase() === "x-awcms-tenant-id"
+  )?.[1];
+  const solved = await solvePublicFormChallengeForTests(
+    formName,
+    tenantHeader ?? null
+  );
+
+  return solved === null ? body : { ...solved, ...body };
+}
 
 /**
  * Calls an Astro `APIRoute` with a synthetic context. Only the fields real
@@ -776,12 +920,13 @@ export async function invoke<T = unknown>(
   const method = options.method ?? "GET";
   const path = options.path ?? "/";
   const url = new URL(`http://integration.test${path}`);
-  const hasBody = options.body !== undefined && method !== "GET";
+  const requestBody = await withSolvedChallenge(options, method, path);
+  const hasBody = requestBody !== undefined && method !== "GET";
 
   const request = new Request(url.toString(), {
     method,
     headers: options.headers,
-    body: hasBody ? JSON.stringify(options.body) : undefined
+    body: hasBody ? JSON.stringify(requestBody) : undefined
   });
 
   const context = {

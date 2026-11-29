@@ -20,11 +20,26 @@ import { formDraftsModule } from "./form-drafts/module";
 import { siteSearchModule } from "./site-search/module";
 import { newsletterModule } from "./newsletter/module";
 import { siteProfileModule } from "./site-profile/module";
+import { taxModule } from "./tax/module";
 import { commentsModule } from "./comments/module";
 import { idnAdminRegionsModule } from "./idn-admin-regions/module";
 import { pushDeliveryModule } from "./push-delivery/module";
 import { commerceModule } from "./commerce/module";
 import { omesControlModule } from "./omes-control/module";
+import { inventoryModule } from "./inventory/module";
+import { procurementModule } from "./procurement/module";
+import { hrWorkforceModule } from "./hr-workforce/module";
+import { whatsappDeliveryModule } from "./whatsapp-delivery/module";
+import { bookingModule } from "./booking/module";
+import { hrCommissionModule } from "./hr-commission/module";
+import { telegramDeliveryModule } from "./telegram-delivery/module";
+import { channelAccountsModule } from "./channel-accounts/module";
+import { websiteEngagementModule } from "./website-engagement/module";
+import { socialPublishingModule } from "./social-publishing/module";
+import { crmLeadsModule } from "./crm-leads/module";
+import { telegramEngagementModule } from "./telegram-engagement/module";
+import { crmFollowUpModule } from "./crm-follow-up/module";
+import { omnichannelInboxModule } from "./omnichannel-inbox/module";
 
 /**
  * The reviewed BASE registry. Every module below is reviewed, in-repo code.
@@ -129,6 +144,9 @@ const baseModules: ModuleDescriptor[] = [
   // that ordering rather than trusting this comment.
   newsletterModule,
   siteProfileModule,
+  // ADR-0127 (Issue #889): jurisdiction-neutral tax calculation. Listed after
+  // `reporting`/`domain_event_runtime`/`logging`, which it depends on.
+  taxModule,
   // Ported from awcms-micro (Issue #271, ADR-0041), Gelombang-1 of
   // docs/awcms/absorb-awcms-micro-roadmap.md: moderation-first commenting over
   // PUBLISHED, PUBLIC resources. Depends only on tenant_admin/identity_access
@@ -176,7 +194,122 @@ const baseModules: ModuleDescriptor[] = [
   // backup verification, and host execution audit projections.
   // Depends only on tenant_admin/identity_access (both above), so the DAG stays acyclic.
   // See src/modules/omes-control/module.ts's `description`.
-  omesControlModule
+  omesControlModule,
+  // Admitted by ADR-0126 (Issue #887): a generic multi-location stock ledger —
+  // append-only movements, derived balances, reconciliation, a negative-stock
+  // policy and a low-stock projection — that a commerce/POS/storefront module
+  // adopts through `_shared/ports/inventory-ledger-port.ts` instead of keeping
+  // its own counter. Depends on tenant_admin/identity_access/logging/
+  // domain_event_runtime/reporting (all above), so the DAG stays acyclic; nothing
+  // depends on it. API-first: no admin screen yet. See
+  // src/modules/inventory/module.ts's `description`.
+  inventoryModule,
+  // Admitted by ADR-0128 (Issue #888): suppliers, receiving, supplier returns,
+  // requisitions and location transfers whose stock effects are posted ONLY
+  // through the inventory ledger's port. Depends on tenant_admin/identity_access/
+  // profile_identity/logging/domain_event_runtime/reporting/inventory (all
+  // above), so the DAG stays acyclic; nothing depends on it. workflow_approval
+  // is an optional soft integration, not a dependency. API-first: no admin
+  // screen yet. See src/modules/procurement/module.ts's `description`.
+  procurementModule,
+  // Admitted by ADR-0132 (Issue #945), phase 1 of the hr_* family: the
+  // employment context (employment header referencing a profile_identity party,
+  // effective-dated terms, settings). Depends only on tenant_admin and
+  // profile_identity (both above), so the DAG stays acyclic; nothing depends on
+  // it. `experimental` (flag off): no admin screen yet. See
+  // src/modules/hr-workforce/module.ts's `description`.
+  hrWorkforceModule,
+  // Admitted by ADR-0133 (Issue #963): generic WhatsApp delivery — a channel
+  // queue with a lease dispatcher, WhatsApp-specific provider adapters, a consent
+  // store and a suppression list. Depends on tenant_admin/profile_identity/
+  // logging/domain_event_runtime (all above), so the DAG stays acyclic; nothing
+  // depends on it (consumers reach it through the capability port). Ships INERT:
+  // WHATSAPP_ENABLED is off by default. See
+  // src/modules/whatsapp-delivery/module.ts's `description`.
+  whatsappDeliveryModule,
+  // Admitted by ADR-0131 / ADR-0135 (Issue #937): generic resources, schedules
+  // and reservations whose double-booking guarantee is held by the database.
+  // Foundation slice only (`experimental`, no route or screen until #938-#941).
+  // Depends on tenant_admin/identity_access/logging (all above), so the DAG
+  // stays acyclic; nothing depends on it and it never imports commerce.
+  bookingModule,
+  // Admitted by ADR-0132 (Issue #950), phase 2 of the hr_* family: versioned,
+  // jurisdiction-neutral commission rules (draft / publish / retire, immutable
+  // once published) and their pure evaluation. Depends on tenant_admin and
+  // hr_workforce (both above), so the DAG stays acyclic; nothing depends on it.
+  // `experimental` (flag off): no admin screen yet. See
+  // src/modules/hr-commission/module.ts's `description`.
+  hrCommissionModule,
+  // Admitted by ADR-0140 (Issue #965): an optional, off-by-default Telegram
+  // adapter for OPERATIONAL AND STAFF ALERTS ONLY — one queue per deployment, a
+  // chat bound by an audited one-time-code handshake with confirmation in the
+  // staff member's own session, the chat id stored only as ciphertext, and the
+  // bot token redacted from every sink. Depends on tenant_admin/identity_access/
+  // logging (all above), so the DAG stays acyclic; nothing depends on it
+  // (consumers reach it through the capability port) and it is never a fallback
+  // for another channel (ADR-0139). Ships INERT: TELEGRAM_ENABLED is off by
+  // default. See src/modules/telegram-delivery/module.ts's `description`.
+  telegramDeliveryModule,
+  // Admitted by ADR-0148 (Issue #1140): the omnichannel account and credential
+  // CONTROL PLANE — tenant-scoped multi-account registry, provider connections,
+  // fail-closed per-account capability and envelope-encrypted secret references.
+  // It sends nothing and calls no provider. Depends on tenant_admin/
+  // identity_access/logging (all above), so the DAG stays acyclic; nothing
+  // depends on it yet (the WhatsApp sender key, #1141, is its first consumer).
+  // Ships INERT: CHANNEL_ACCOUNTS_ENABLED is off by default. See
+  // src/modules/channel-accounts/module.ts's `description`.
+  channelAccountsModule,
+  // Admitted by ADR-0155 (Issue #1153): tenant-scoped website lead/contact
+  // capture and inbound website interaction events. INTAKE ONLY: one public,
+  // token- and Origin-authenticated endpoint, consent provenance, and an outbox
+  // event a CRM adapter consumes. Creates, matches and merges no person.
+  // Depends on tenant_admin/identity_access/logging/module_management/
+  // tenant_domain/domain_event_runtime/profile_identity (all above), so the DAG
+  // stays acyclic; nothing depends on it. Inert until a tenant creates a source.
+  // See src/modules/website-engagement/module.ts's `description`.
+  websiteEngagementModule,
+  // Admitted by ADR-0157 (Issue #1145, ADR-0148 capability C3): account-scoped
+  // social publishing behind the existing `SocialPublishingPort`. One
+  // publication, one job per target `channel_account`, a credential that never
+  // enters a job. Ships with NO provider adapter (connectors are #1146 to #1151),
+  // `experimental` and OFF by default (SOCIAL_PUBLISHING_ENABLED). Depends on
+  // tenant_admin/identity_access/logging/domain_event_runtime (all above);
+  // `channel_accounts` and `media_library` are soft (optional capability)
+  // consumptions, and nothing depends on it. See
+  // src/modules/social-publishing/module.ts's `description`.
+  socialPublishingModule,
+  // Admitted by ADR-0153 (Issue #1166): the reusable lead/prospect pipeline, a
+  // PRE-CUSTOMER context that never owns the customer, the identity or the
+  // consent. `experimental` and OFF at three levels (CRM_LEADS_ENABLED, Module
+  // Management, its own tenant switch). Depends on
+  // tenant_admin/identity_access/logging/module_management/domain_event_runtime/
+  // profile_identity (all above); nothing depends on it. See
+  // src/modules/crm-leads/module.ts's `description`.
+  crmLeadsModule,
+  // Admitted by ADR-0152 (Issue #1156): CUSTOMER Telegram conversations through
+  // a tenant's own bots, a context separate from the staff-only
+  // `telegram_delivery` (unchanged; nothing is shared). Per-bot verified
+  // webhooks, account-scoped contacts, append-only consent evidence and its own
+  // outbound queue. Depends on tenant_admin/identity_access/logging/
+  // module_management/domain_event_runtime/channel_accounts (all above), so the
+  // DAG stays acyclic; nothing depends on it. `experimental` and OFF by default
+  // (TELEGRAM_ENGAGEMENT_ENABLED). See
+  // src/modules/telegram-engagement/module.ts's `description`.
+  telegramEngagementModule,
+  // Admission PROPOSED by ADR-0159 (Issue #1165): rule-versioned STAFF
+  // follow-up tasks keyed by crm_leads events, with stop signals that win every
+  // race. `experimental` and OFF at three levels (CRM_FOLLOW_UP_ENABLED, Module
+  // Management, its own tenant switch). Depends on crm_leads (above) for its
+  // events; consumes `email`'s workflow_notification capability optionally.
+  // See src/modules/crm-follow-up/module.ts's `description`.
+  crmFollowUpModule,
+  // ADR-0160 (Accepted, Issue #1164): a body-free staff work projection over the
+  // verified Telegram and website envelopes (assignment, tags, status, SLA).
+  // Depends on tenant_admin/identity_access/logging/module_management/
+  // domain_event_runtime/channel_accounts (all above); it imports nothing from
+  // the channel modules (it reads their published events). Ships INERT:
+  // OMNICHANNEL_INBOX_ENABLED is off by default.
+  omnichannelInboxModule
 ];
 
 /**

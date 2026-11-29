@@ -81,7 +81,9 @@ export function createFonnteWhatsappProvider(
     async send(message: WhatsappMessage): Promise<WhatsappDeliveryResult> {
       const attemptedAt = new Date();
 
-      if (!breaker.canAttempt(attemptedAt)) {
+      const permit = breaker.tryAcquire(attemptedAt);
+
+      if (!permit) {
         return {
           ok: false,
           error: "Fonnte circuit breaker is open; no attempt was made.",
@@ -149,6 +151,11 @@ export function createFonnteWhatsappProvider(
         const messageText =
           error instanceof Error ? error.message : String(error);
         return { ok: false, error: truncate(messageText), retryable: true };
+      } finally {
+        // Paths that gave the breaker no verdict (a permanent rejection of THIS
+        // message) hand the half-open probe back; a recorded verdict makes
+        // this a no-op.
+        permit.release();
       }
     },
 

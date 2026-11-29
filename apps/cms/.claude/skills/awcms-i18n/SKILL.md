@@ -43,6 +43,37 @@ Fusing them would produce a gate that is green while every answer it gives is wr
 
 What the coverage gate deliberately does **not** scan: attributes. `aria-label="Close"` needs translating just as much, but `class="admin-card"` looks identical to the scanner, and a gate that reports class names trains its readers to ignore it. So a passing screen may still have an untranslated `placeholder`, `aria-label` or `title` — check those by hand.
 
+## Closed enums/status values, and `data-label`, are never raw text (Issue #861)
+
+`<td>{request.status}</td>` is not a translation gap — `t()` cannot translate
+it even if wrapped, because the DB value (`pending_approval`) is not English
+prose. Render a translated label instead, and keep the raw value in a
+`data-*` attribute so tests/CSS/JS keep a stable hook:
+
+```astro
+<td data-label={t("Status")} data-status={request.status}>
+  {REQUEST_STATUS_LABEL[request.status]}
+</td>
+```
+
+The label map is a `Record<Enum, string>` **exhaustive over the enum type**
+(a new member fails typecheck until labelled), reused across screens via a
+shared helper (`src/lib/i18n/labels/<domain>.ts`, or co-located in the
+owning module) when the **same** enum is rendered on 2+ screens — a one-off
+enum gets a local map at the render site instead. An unrecognised value
+falls back to the raw string, never a crash or a blank cell. See
+`docs/awcms/14_ui_ux_design_system.md` §"No raw enums, and `data-label` is
+translated" for the full rule and worked examples
+(`src/lib/i18n/labels/blog-content.ts`, `audit-severity.ts`,
+`omes-enrollment.ts`, `omes-operation.ts`).
+
+The same rule covers `admin.css`'s stacked-table `data-label` (`.data-table--stack
+td::before { content: attr(data-label); }`, shown on phones): never a
+literal English string, always `data-label={t("…")}` reusing the column
+`<th>`'s exact msgid. `tests/admin-i18n-labels.test.ts` gates both halves —
+literal `data-label="…"` on any admin `<td`/`<th`, and the shared helpers'
+exhaustiveness.
+
 ## Plural forms ARE implemented
 
 `tn("1 file", "%d files", count)` — with `PLURAL_FORM_COUNT` and `PLURAL_SELECTOR` in `src/lib/i18n/locales.ts`. Indonesian declares `nplurals=1` because it does not inflect for number ("satu berkas" / "dua berkas"). The `plural=` expression in a `.po` header is **read to be verified, never evaluated** — `i18n:catalog:check` asserts it agrees with the code's table rather than running it.
@@ -53,6 +84,14 @@ What the coverage gate deliberately does **not** scan: attributes. `aria-label="
 
 - Resolution happens in `src/middleware.ts` via `resolveRequestLocale` (`src/lib/i18n/request-locale.ts`), is stored on `Astro.locals`, and every page/layout reads it from there. **Do not re-resolve the locale in a layout or page.**
 - Precedence: cookie `awcms_locale` (`LOCALE_COOKIE_NAME`) → the tenant's `default_locale` carried on `SsrContext` (no new DB round-trip) → `DEFAULT_LOCALE` (`en`).
+
+### The one sanctioned exception: the pre-session auth pages
+
+`/login`, `/forgot-password` and `/reset-password` call `resolveAuthPageLocale` (`src/lib/i18n/auth-page-locale.ts`) instead of reading `Astro.locals.locale`, because the middleware cannot know a tenant before a session exists. Chain: cookie → tenant default → `Accept-Language` → `en`. They use the `login` / `recovery` `msgctxt`, render `<html lang={locale}>`, and hand client-script messages over as server-translated `data-msg-*` attributes.
+
+- **The tenant step must not be an oracle.** Pass `tenantId` ONLY for the single-tenant deployment (whose name the page already prints) or a tenant taken from an AES-GCM-**sealed** reset link. Never a selected/typed tenant id and never a plain `?tenantId=`: the page language would then answer "does this tenant exist, and what does it speak". `tests/auth-page-locale.test.ts` pins both call sites.
+- Every failure the client can show is ONE fixed sentence per locale (no text from a response body), so the language never reveals whether an account exists.
+- These pages are not public cache surfaces, and the middleware stamps `Cache-Control: private, no-store` plus `Vary: Cookie, Accept-Language` on them UNCONDITIONALLY (`applyAuthPageCacheHeaders`, independent of `EDGE_CACHE_MODE`, which is off by default and then adds no cache header at all); that is why cookie-varied language is safe here. The tests pin the headers and that these paths never join `PUBLIC_CACHE_SURFACES`. `/register` and `/accept-invitation` are still literal English.
 
 ## Language switcher
 

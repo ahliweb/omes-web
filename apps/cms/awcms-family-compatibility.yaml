@@ -52,11 +52,54 @@ family:
 # FAMILY_OWNED_CONTRACT_VERSIONS in src/modules/_shared/family-contract.ts and
 # given teeth by a SEMANTIC contract test that goes RED if the control drifts.
 contracts:
-  # 4.2.0 sejak Issue #117 (kontrak #106 / ADR-0017 D7): field opsional
+  # 4.9.0 sejak Issue #117 (kontrak #106 / ADR-0017 D7; semula bernomor 4.2.0 di
+  # embed ini, sebelum upstream memakai 4.2.0-4.8.0): field opsional
   # `ProjectionCursorStream.dimensional` dan `ProjectionDescriptor.dimensional`
   # DITAMBAHKAN — proyeksi reporting berdimensi (per hari/produk/kategori) di
   # tabel milik modul penyumbang, bukan hanya counter skalar mesin. Penambahan
   # murni (setiap deskriptor lama tetap valid tanpa perubahan), jadi MINOR.
+  #
+  # 4.8.0 sejak Issue #1353: field opsional `publicFormChallengeProviders`
+  # DITAMBAHKAN (penambahan murni, jadi MINOR). Seam captcha form pra-sesi;
+  # Turnstile menjadi provider pertama yang dideklarasikan `identity-access`.
+  #
+  # 4.7.0 sejak ADR-0164 (Issue #1277): field opsional `emailTemplateCategories`
+  # dan `whatsappTemplates` DITAMBAHKAN (penambahan murni, jadi MINOR). Kategori
+  # e-mail turunan dan template WhatsApp kini dideklarasikan descriptor modul
+  # pemiliknya dan di-resolve proses dispatcher, bukan impor side-effect.
+  #
+  # 4.6.0 sejak ADR-0142 (Issue #985): field opsional
+  # `SubjectDataDescriptor.subjectVia` (+ tipe `SubjectDataJoin`) DITAMBAHKAN
+  # (penambahan murni, jadi MINOR). Tabel yang hanya terjangkau subjek lewat
+  # baris induk (satu lompatan, foreign key ke tabel deskriptor lain) kini bisa
+  # diekspor; PENGHAPUSAN tidak mengikuti join (gerbang registry mewajibkan
+  # `retain_under_obligation`).
+  #
+  # 4.5.0 sejak Issue #944 (ADR-0143): field opsional
+  # `ProjectionCursorMetricRule.sumColumn` DITAMBAHKAN (penambahan murni, jadi
+  # MINOR). Aturan metrik projection menjumlahkan sebuah kolom (kuantitas:
+  # malam-unit, detik) alih-alih menghitung baris; tanpa field ini artinya sama
+  # seperti sebelumnya (hitung baris). Pengguna pertama: projection `booking.*`.
+  #
+  # 4.4.0 sejak ADR-0140 (Issue #965): dua field opsional DITAMBAHKAN (penambahan
+  # murni, jadi MINOR): `ModuleDescriptor.handlesPayrollData` (modul yang memegang
+  # data penggajian dideklarasikan, bukan ditebak dari nama; dibaca registri
+  # template Telegram dan gerbang CI-nya) dan
+  # `ModuleNavigationEntry.requiredAnyPermission` (tautan menu terlihat bagi
+  # pemegang salah satu izin panel layarnya; hanya visibilitas).
+  #
+  # 4.3.0 sejak ADR-0141 (Issue #977): field opsional
+  # `ModulePermissionDescriptor.requiresMfaEnrolment` DITAMBAHKAN (penambahan
+  # murni, jadi MINOR). Izin yang menandainya hanya dapat dijalankan oleh orang
+  # yang punya faktor MFA aktif; ditegakkan di chokepoint
+  # `authorizeInTransaction`, dideklarasikan di kode (bukan kolom DB).
+  #
+  # 4.2.0 sejak ADR-0134 (Issue #918): field opsional
+  # `ModuleDescriptor.domainEventConsumers` DITAMBAHKAN (penambahan murni, jadi
+  # MINOR). Konsumen domain-event kini dideklarasikan di descriptor modul
+  # PEMILIKNYA dan registry runtime dibangun dari daftar modul tergabung —
+  # bukan lagi ditambahkan ke `consumer-registry.ts`.
+  #
   # 4.1.0 sejak ADR-0108: field opsional
   # `SubjectDataDescriptor.anonymizedColumns` DITAMBAHKAN (penambahan murni,
   # jadi MINOR) dan makna terdokumentasi `redactedColumns` DIPERSEMPIT menjadi
@@ -104,7 +147,7 @@ contracts:
   # DIHAPUS dari union `ModuleDeploymentProfile` — union yang menyempit adalah
   # penarikan kemampuan, jadi MAJOR (preseden 2.0.0, yang menghapus tipe
   # ekspor). Nilai ini di-cross-check gerbang terhadap MODULE_CONTRACT_VERSION.
-  moduleDescriptorContractVersion: "4.2.0"
+  moduleDescriptorContractVersion: "4.9.0"
   # Per-capability port SemVer for capabilities OWNED BY A BASE MODULE (matches
   # CAPABILITY_CONTRACT_VERSIONS). Only capabilities whose owning module actually
   # ships in this base belong here. `party_directory` is owned by the base
@@ -118,7 +161,9 @@ contracts:
   # public_content/social_publishing) remain unlisted.
   capabilityContractVersions:
     party_directory: "1.0.0"
-    media_library: "1.0.0"
+    # 1.1.0 (#1145, ADR-0157 L8) adds the exported MediaPublicationRecheckPort,
+    # additively: MediaLibraryPort is unchanged.
+    media_library: "1.1.0"
     # seo_facts is owned (provided) by the base `blog_content` module and consumed
     # by `seo_distribution` (ADR-0038 discovery scope). Declared at 1.1.0 — the port
     # ships with the `summarizePublicResourceFacts` roll-up + `offset`/`order` list
@@ -130,12 +175,84 @@ contracts:
     # because the reverse edge is impossible: `email` already depends on
     # `identity_access`, so a direct import would close a module cycle.
     auth_notification: "1.0.0"
+    # workflow_notification is owned (provided) by the base `email` module and
+    # consumed (optional) by `hr_workforce`'s attendance-correction settler (#1044).
+    # 1.1.0 (#1165 audit, additive): enqueueNotification returns { queued }.
+    workflow_notification: "1.1.0"
+    # staff_availability is owned (provided) by the base `hr_workforce` module
+    # (#946) and consumed (optional) by `booking` (#949): a resource that names the
+    # people who serve it is narrowed by their rostered working time.
+    staff_availability: "1.0.0"
+    # commission_accrual is owned (provided) by the base `hr_commission` module
+    # (#951) and bound by a downstream sale-attribution adapter at its own
+    # composition root. 1.1.0 since #1109: `void` (reverse an accrual by source
+    # identity) was ADDED to the port (MINOR). The key is declared here for the
+    # first time; 1.0.0 was the accrue-only shape. 2.0.0 since #1095 (MAJOR): the
+    # record the port returns is MASKED; `amount` and `employmentId` were removed
+    # (the port performs no sensitive-read audit).
+    commission_accrual: "2.0.0"
+    # commission_intake is owned (provided) by the base `hr_commission` module
+    # (#1189, ADR-0147): the port an event-driven consumer running as
+    # `awcms_worker` submits a commission request through, because the worker may
+    # not touch the accrual ledger. A job running as `awcms_app` posts the queue
+    # through the one posting core. `commission_accrual` is unchanged.
+    commission_intake: "1.0.0"
     # business_scope_hierarchy is owned (provided) by the base `tenant_admin`
     # module since ADR-0060, which resolves the `office` scope type against
     # `awcms_offices`. The port itself is unchanged since #180; what changed is
     # that a base module finally provides an adapter for it, so it belongs here
     # for the first time. `identity_access` consumes it, still `optional: true`.
     business_scope_hierarchy: "1.0.0"
+    # booking is owned (provided) by the base `booking` module (ADR-0131), port
+    # `_shared/ports/booking-port.ts`. 1.0.0 was the port of #941; 1.1.0 (#1108)
+    # adds checkIn, checkOut, markNoShow, get, getOffering, listOfferings and the
+    # anonymous availability read, additively. First entry in this registry.
+    booking: "1.1.0"
+    # whatsapp_delivery is owned (provided) by the base `whatsapp_delivery` module
+    # (ADR-0133), port `_shared/ports/whatsapp-delivery-port.ts`. 1.0.0 was the
+    # port of #963; 1.1.0 (#1141, ADR-0148 section 4) adds the optional
+    # senderAccountId, inReplyToMessageId and businessScope inputs and three
+    # refusal reasons, additively: every existing consumer is unchanged. First
+    # entry in this registry. 1.2.0 (#1231 M4) adds the refusal
+    # CONSENT_SCOPE_REQUIRED and BUSINESS_SCOPE_UNRESOLVED (marketing consent
+    # covers only the brand it was
+    # collected for), additively. 1.3.0 (#1143) adds the refusals
+    # TEMPLATE_NOT_APPROVED and OUTSIDE_SERVICE_WINDOW for a tenant-owned Meta
+    # Cloud API sender, additively.
+    whatsapp_delivery: "1.3.0"
+    # channel_account is owned (provided) by the base `channel_accounts` module
+    # (#1141, ADR-0148 capability C1): the port a channel module asks whether a
+    # tenant-owned account may send now. Consumed (optional) by
+    # `whatsapp_delivery`. 1.0.0 was the first assigned number. 1.1.0 adds, both
+    # additively, the refusal reason RISK_ACKNOWLEDGEMENT_REQUIRED (#1142,
+    # ADR-0148 section 7) and the exported ChannelPublisherPort and
+    # ChannelPublisherCredentialPort for `social_publishing` (#1145, ADR-0157):
+    # no signature changed. 1.2.0 (#1160, ADR-0151 section 2) adds the exported
+    # ChannelEmailSenderPort and ChannelEmailCredentialPort for `email`'s
+    # tenant-owned Mailketing senders, additively. 1.3.0 (#1146) adds the
+    # exported ChannelPublisherHealthPort, additively: the social dispatcher
+    # reports a credential the provider refused, which degrades the account.
+    # 1.4.0 (#1143, integrated after 1.3.0) adds the refusal reason
+    # CONTAINER_BINDING_INVALID, the optional container identity of a resolved
+    # sender (a Meta number's WABA) and the exported ChannelWebhookVerifierPort,
+    # additively.
+    channel_account: "1.4.0"
+    # social_publishing is owned (provided) by the base `social_publishing`
+    # module (#1145, ADR-0157), port `_shared/ports/social-publishing-port.ts`,
+    # consumed (optional) by `blog_content`. First assigned number: the port
+    # shape is unchanged since #643.
+    social_publishing: "1.0.0"
+    # article_publication_status is owned (provided) by the base `blog_content`
+    # module (#1145, ADR-0157 L8), port
+    # `_shared/ports/article-publication-status-port.ts`, consumed (optional) by
+    # `social_publishing`'s dispatcher just before a provider call. First
+    # assigned number.
+    article_publication_status: "1.0.0"
+    # crm_lead is owned (provided) by the base `crm_leads` module (#1166,
+    # ADR-0153), port `_shared/ports/crm-lead-port.ts`: a downstream customer
+    # authority reads lead state and confirms or reverses a conversion with
+    # opaque ids only. First assigned number.
+    crm_lead: "1.0.0"
   apiResponseEnvelopeVersion: "1.0.0"
   restApiInfoVersion: "0.1.0"
   eventApiInfoVersion: "0.1.0"
@@ -154,28 +271,28 @@ contracts:
 stack:
   bun:
     packageManager:
-      declared: "1.4.2"
+      declared: "1.4.4"
       source: package.json packageManager
     engines:
       declared: ">=1.3.0"
       source: package.json engines.bun
     ci:
-      declared: "1.4.2"
+      declared: "1.4.4"
       source: .github/workflows/ci.yml setup-bun bun-version (current pin)
     ciMinimum:
       declared: "1.3.0"
       source: .github/workflows/ci.yml minimum-supported job setup-bun (== engines floor)
   astro:
-    declared: "^7.3.5"
+    declared: "^7.4.12"
     source: package.json dependencies.astro
   astroNode:
-    declared: "^11.1.6"
+    declared: "^11.1.13"
     source: package.json dependencies["@astrojs/node"]
   typescript:
     declared: "^7.0.2"
     source: package.json devDependencies.typescript
   postgres:
-    declared: "18.4"
+    declared: "18.6"
     source: .github/workflows/ci.yml services.postgres image
 
 # Intentional divergences from a contract this repo must bind against — today

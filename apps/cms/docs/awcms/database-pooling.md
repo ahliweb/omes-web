@@ -68,13 +68,14 @@ used, only to record connection failures to the structured logger.
 `src/lib/database/work-class.ts` is an in-memory per-process semaphore (not
 cross-instance). Five work classes and their concurrency limits:
 
-| Work class             | Example (ERP target)                                | Priority  | Max |
-| ---------------------- | --------------------------------------------------- | --------- | --: |
-| `critical_transaction` | Journal/ledger posting, payroll run, stock movement | Highest   |  10 |
-| `interactive`          | Admin CRUD, master data search                      | High      |   8 |
-| `reporting`            | Financial/inventory reports, dashboard              | Medium    |   4 |
-| `background_sync`      | Sync push/pull, outbox, external integration        | Low       |   4 |
-| `maintenance`          | Migration, backup                                   | Scheduled |   1 |
+| Work class             | Example (ERP target)                                 | Priority  | Max |
+| ---------------------- | ---------------------------------------------------- | --------- | --: |
+| `critical_transaction` | Journal/ledger posting, payroll run, stock movement  | Highest   |  10 |
+| `interactive`          | Admin CRUD, master data search                       | High      |   8 |
+| `reporting`            | Financial/inventory reports, dashboard               | Medium    |   4 |
+| `background_sync`      | Sync push/pull, outbox, external integration         | Low       |   4 |
+| `maintenance`          | Migration, backup                                    | Scheduled |   1 |
+| `realtime_stream`      | Per-tick read of an open SSE progress stream (#1171) | Low       |   3 |
 
 These numbers are small and fixed (not env-tunable) on purpose — they are far
 below `DATABASE_POOL_MAX` (default 20) so there is still headroom in the
@@ -114,10 +115,42 @@ unit-testable without waiting on real time.
 
 - **Closed → Open**: after `failureThreshold` (5) consecutive failures.
 - **Open → Half-open**: after `openDurationMs` (30 seconds) has elapsed since
-  the breaker opened, exactly one attempt is allowed through.
+  the breaker opened, exactly one attempt is allowed through. The attempt is
+  **reserved**: `tryAcquire(now)` returns a permit to the first caller and
+  `null` to every other caller until that probe reports back. (Issue #1409:
+  the old `canAttempt` only read the state, so every caller that asked before
+  the probe finished got through.)
 - **Half-open → Closed**: the attempt succeeds.
 - **Half-open → Open**: the attempt fails; the `openDurationMs` window
   restarts from the time of that failure.
+
+- **Probe lifecycle**: `recordSuccess`/`recordFailure` resolve the probe. A
+  call that ends with no verdict for the breaker (e.g. a per-message
+  rejection, a client-input error) calls `permit.release()` so the next
+  caller takes the probe. A probe that is never resolved at all expires after
+  `probeTimeoutMs` (default `openDurationMs`), so the breaker cannot stay
+  `half_open` forever.
+- **Reserve vs peek**: `tryAcquire` is for a caller that is about to make the
+  call. `wouldAllowAttempt(now)` is read-only (dispatcher gates, health
+  checks): it reserves nothing and guarantees nothing. The batch dispatchers
+  for WhatsApp, Telegram and push still only peek once per pass; the single
+  probe is held by their ADAPTERS instead (Fonnte, Meta Cloud, StarSender,
+  Telegram, Web Push, FCM): each `send` calls `tryAcquire` first and hands the
+  probe back in a `finally` when the call gave the breaker no verdict (a
+  credential problem, a dead subscription, a bad message, a throw). A refused
+  send returns `skipped: true` and nothing reaches the provider; the dispatcher
+  holds the row (WhatsApp: `retry_wait` for the sender-hold window; Telegram:
+  the row and the rest of the batch are released for 30 s; push: deferred for
+  30 s) with `retry_count` unchanged and no delivery attempt recorded. The key
+  is the adapter's own breaker key, so one WhatsApp sender's held probe never
+  skips another sender.
+- **Per process only**: the reservation lives in this process's memory (it is
+  atomic because the synchronous `tryAcquire` runs to completion on a single
+  JS thread). With several replicas each one admits its own probe;
+  single-flight across replicas is **not** claimed.
+- **Metrics**: unchanged and bounded. `provider_call_total`/
+  `provider_circuit_state` are emitted on recorded outcomes only, labelled by
+  provider family; a refused `tryAcquire` adds no series.
 
 One breaker instance is shared across the whole application (module-level
 singleton `getDatabaseCircuitBreaker()`), not per-request — so failures
@@ -135,7 +168,7 @@ withTenant(sql, tenantId, fn, {
 
 The flow:
 
-1. Check `circuitBreaker.canAttempt(now)` — if `false`, go straight to
+1. Check `circuitBreaker.tryAcquire(now)` — if `false`, go straight to
    `503 DATABASE_BUSY` + `Retry-After: 30` (skipping the queue entirely,
    fail-fast).
 2. `acquireWorkClassSlot(workClass, queueTimeoutMs)`:
@@ -169,6 +202,13 @@ The flow:
      the caller sent a `tenantId` that does not exist) does not count as an
      infra failure — preventing a handful of requests with invalid input
      from opening an application-wide breaker.
+   - `Bun.SQL.PostgresError` with a SQLSTATE of class `54` (program limit
+     exceeded — `54000`, e.g. an index row size over the btree maximum caused by
+     an oversized caller-supplied value) — a property of the input, not of
+     database health. `Idempotency-Key` is bounded at the middleware
+     (1 to 255 visible ASCII characters, documented in the contract as the shared
+     `components.parameters.IdempotencyKey`, ADR-0129); this exclusion is the defence in
+     depth for any other unbounded value.
    - `Bun.SQL.PostgresError` with a SQLSTATE of class `22` (data exception —
      `22P02` invalid_text_representation, `22003` numeric_value_out_of_range,
      etc.) — a generalisation of class `23` above, equally "caller input of
@@ -271,8 +311,7 @@ of this process itself (not a cross-instance aggregate — one process does not
 know about other instances) — for cross-instance validation before scale-out,
 see
 [`database-capacity-runbook.md`](database-capacity-runbook.md) (the
-`capacity-config.ts` library is real; the CLI `bun run database:capacity:check`
-is still a target — see that runbook's document status).
+`bun run database:capacity:check` runs that validation on demand).
 
 ## 6. Domain event `database.pool.saturated`
 
@@ -306,35 +345,49 @@ PostgreSQL, see the root `docker-compose.yml` and
 `pgbouncer` service in compose is gated behind Docker Compose `profiles` so it
 is only active when explicitly requested.
 
-Implications when `DATABASE_PGBOUNCER=true`:
+A pinned-image Compose example (PgBouncer only, no PostgreSQL) is at
+[`../../deploy/pgbouncer/docker-compose.yml`](../../deploy/pgbouncer/docker-compose.yml).
+The application joins its network and `DATABASE_URL` (and
+`WORKER_DATABASE_URL` / `SETUP_DATABASE_URL` when used) points at PgBouncer.
 
-- `prepare: false` is set automatically on `Bun.SQL` (see §1) — prepared
-  statements are inherently problematic in PgBouncer transaction mode because
-  each statement can be executed on a different backend connection between
-  transactions.
-- The application code is already safe: `withTenant` always uses
-  `SET LOCAL app.current_tenant_id` (not a plain session `SET`), whose scope
-  is automatically limited to one transaction — compatible with PgBouncer
-  transaction mode.
+### What `DATABASE_PGBOUNCER=true` changes, and why it is RLS-safe
+
+Verified on 12 November 2026 against PgBouncer 1.25 in `pool_mode =
+transaction` with PostgreSQL 18.6 and Bun 1.4.4, through the production
+`getDatabaseClient()` and `withTenantOrThrow` (`bun run
+database:pgbouncer:verify` repeats it):
+
+| Concern                                                 | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prepared statements                                     | `prepare: false` is set automatically. Bun then sends unnamed statements, which PgBouncer can route per transaction; parameterized queries (`` sql`... ${value}` ``) work. Named prepared statements are not used, so PgBouncer's `max_prepared_statements` stays `0`.                                                                                                                                                                                                                                                                                                                                                  |
+| `SET LOCAL app.current_tenant_id` (the RLS tenant GUC)  | Safe. `withTenant` runs `sql.begin(...)`, so `BEGIN`, the `SET LOCAL`, every query and `COMMIT` stay on ONE backend connection (PgBouncer pins a server for the whole transaction) and `SET LOCAL` reverts at `COMMIT`/`ROLLBACK`. 200 interleaved transactions for two tenants on 5 backend connections saw 0 foreign rows and 0 foreign GUC values; outside a transaction the GUC is the role's fail-closed default and no rows are visible.                                                                                                                                                                          |
+| `statement_timeout`                                     | **Changed.** Without PgBouncer it is a connection startup parameter. PgBouncer rejects it (`unsupported startup parameter: statement_timeout`) and the pool never opens, so under `DATABASE_PGBOUNCER=true` it is not sent at connect time and `withTenant` runs `SET LOCAL statement_timeout` in each transaction instead (value of `DATABASE_STATEMENT_TIMEOUT_MS`, default 15 s). A query run outside `withTenant` has no timeout from the app; set a role default: `ALTER ROLE awcms_app SET statement_timeout = '15s'`. Do not use `ignore_startup_parameters = statement_timeout`: it silently drops the timeout. |
+| Session state                                           | Not available in transaction mode. Application code must not use a plain `SET`, session-level advisory locks, `LISTEN`/`NOTIFY` subscriptions or `WITH HOLD` cursors on this profile. `withTenant` and the job runner's transaction-scoped locks are compatible.                                                                                                                                                                                                                                                                                                                                                        |
+| Direct deployments (`DATABASE_PGBOUNCER` unset/`false`) | Unchanged: prepared statements on, `statement_timeout` sent at connect time, no extra statement per transaction.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+Not verified: the full Postgres-backed integration suite
+(`bun test tests/integration/`) through PgBouncer. Its harness opens its own
+dedicated connections to an ephemeral database, so it cannot be repointed at
+PgBouncer without changing the harness; the RLS isolation proof above uses the
+production client path instead. A CI job that runs `database:pgbouncer:verify`
+against a PgBouncer service container is possible follow-up work.
 
 ## 8. Deployment-aware capacity
 
 Sections 1-7 above protect ONE process. The approved PostgreSQL/PgBouncer
-capacity applies to the ENTIRE fleet of instances — `src/lib/database/
-capacity-config.ts` **already exists and is active at runtime** (instance
-count per process class, pool budget, PgBouncer capacity, approved connection
-budget, admin headroom used by `GET /api/v1/database/pool/health`'s `capacity`
-field, and `recordGauge` recording `db_pool_capacity_*` through
-`src/lib/observability/metrics-port.ts`). What does **not** exist yet is the
-CLI wrapper: `bun run database:capacity:check` and `production:preflight`'s
-`database:capacity` stage are not real scripts — those keys are not in
-`package.json` (see `scripts/README.md` §Deferred). Capacity validation today
-can only be done by calling the `capacity-config.ts` functions directly (e.g.
-from a test or a REPL), not through a standalone `bun run` command. Full
-detail:
+capacity applies to the ENTIRE fleet of instances.
+`src/lib/database/capacity-config.ts` holds the model (instance count per
+process class, pool budget, PgBouncer capacity, approved connection budget,
+admin headroom) used by `GET /api/v1/database/pool/health`'s `capacity` field
+and by `recordGauge` (`db_pool_capacity_*`), and `bun run
+database:capacity:check` runs it on demand: instances x per-process pool size
+plus reserved headroom against `max_connections`, or against the PgBouncer
+limits when `DATABASE_PGBOUNCER=true`. It fails (exit 1) when the budget is
+exceeded at the configured max instance counts. Run it before adding an
+instance; there is no `production:preflight` script yet, so it is a manual
+step. Full detail:
 [`database-capacity-runbook.md`](database-capacity-runbook.md) (formulas,
-worked examples, the saturation/connection-storm incident SOP, and a more
-detailed CLI implementation status).
+worked examples, the saturation/connection-storm incident SOP).
 
 ## Gaps not yet closed
 

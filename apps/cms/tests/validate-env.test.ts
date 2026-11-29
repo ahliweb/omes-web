@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { validateEnv } from "../scripts/validate-env";
+import { collectEnvWarnings, validateEnv } from "../scripts/validate-env";
 
 const base = {
   APP_ENV: "development",
@@ -169,5 +169,232 @@ describe("validateEnv", () => {
         VISITOR_ANALYTICS_HASH_SALT: "a-real-deployment-salt"
       }).length
     ).toBe(0);
+  });
+
+  describe("channel_accounts (#1215 L7, N7)", () => {
+    const ring = (seed: number) =>
+      `k1:${Buffer.from(
+        Array.from({ length: 32 }, (_, i) => (i * seed + 5) % 251)
+      ).toString("base64")}`;
+    const enabled = {
+      ...base,
+      CHANNEL_ACCOUNTS_ENABLED: "true",
+      CHANNEL_SECRETS_ENCRYPTION_KEYS: ring(7)
+    };
+
+    test("enabled with a declared APP_URL and a valid ring is clean", () => {
+      expect(validateEnv(enabled)).toEqual([]);
+    });
+
+    test("enabled without a usable APP_URL is refused, with the value never echoed", () => {
+      for (const appUrl of [
+        "https://user:hunter2@cms.example.test",
+        "ftp://cms.example.test",
+        "not a url"
+      ]) {
+        const problems = validateEnv({ ...enabled, APP_URL: appUrl });
+
+        expect(
+          problems.some((p) => p.includes("CHANNEL_ACCOUNTS_ENABLED=true"))
+        ).toBe(true);
+        expect(problems.join("\n")).not.toContain("hunter2");
+      }
+    });
+
+    test("a disabled module does not care about APP_URL beyond the global rule", () => {
+      expect(
+        validateEnv({ ...base, CHANNEL_ACCOUNTS_ENABLED: "false" })
+      ).toEqual([]);
+    });
+
+    test("the ring may not share a key with the WhatsApp recipient hash ring", () => {
+      const problems = validateEnv({
+        ...enabled,
+        WHATSAPP_RECIPIENT_HASH_KEYS: ring(7)
+      });
+
+      expect(
+        problems.some((p) => p.includes("WHATSAPP_RECIPIENT_HASH_KEYS"))
+      ).toBe(true);
+      expect(
+        validateEnv({ ...enabled, WHATSAPP_RECIPIENT_HASH_KEYS: ring(11) })
+      ).toEqual([]);
+    });
+
+    test("a malformed sibling entry does not hide a shared key beside it", () => {
+      // The sibling ring is not strictly valid (a placeholder entry) but still
+      // carries OUR key: the comparison is per entry, not all-or-nothing.
+      const problems = validateEnv({
+        ...enabled,
+        WHATSAPP_RECIPIENT_HASH_KEYS: `${ring(7)},k2:changeme`
+      });
+
+      expect(
+        problems.some((p) => p.includes("WHATSAPP_RECIPIENT_HASH_KEYS"))
+      ).toBe(true);
+    });
+  });
+
+  describe("Mailketing API version switch (Issue #1159)", () => {
+    const email = { ...base, EMAIL_ENABLED: "true" };
+
+    test("unset is clean (v1 is the default; nothing is required)", () => {
+      expect(validateEnv(email)).toEqual([]);
+    });
+
+    test("v1 is clean and does not constrain the v1 base URL", () => {
+      expect(
+        validateEnv({
+          ...email,
+          EMAIL_MAILKETING_API_VERSION: "v1",
+          EMAIL_MAILKETING_API_BASE_URL: "https://mock.internal.test"
+        })
+      ).toEqual([]);
+    });
+
+    test.each(["V2", "v3", "2", "true"])(
+      "%p is rejected, not coerced to v1",
+      (value) => {
+        expect(
+          validateEnv({ ...email, EMAIL_MAILKETING_API_VERSION: value }).some(
+            (p) => p.startsWith("EMAIL_MAILKETING_API_VERSION")
+          )
+        ).toBe(true);
+      }
+    );
+
+    test("v2 with a token and the default host is clean", () => {
+      expect(
+        validateEnv({
+          ...email,
+          EMAIL_MAILKETING_API_VERSION: "v2",
+          EMAIL_MAILKETING_API_TOKEN: "real-looking-token",
+          EMAIL_MAILKETING_API_BASE_URL: "https://api.mailketing.co.id"
+        })
+      ).toEqual([]);
+    });
+
+    test("v2 refuses any base URL off the allow-list, without echoing it", () => {
+      const problems = validateEnv({
+        ...email,
+        EMAIL_MAILKETING_API_VERSION: "v2",
+        EMAIL_MAILKETING_API_TOKEN: "t",
+        EMAIL_MAILKETING_API_BASE_URL: "https://user:hunter2@evil.example"
+      });
+
+      expect(
+        problems.some((p) => p.includes("EMAIL_MAILKETING_API_BASE_URL"))
+      ).toBe(true);
+      expect(problems.join("\n")).not.toContain("hunter2");
+      expect(problems.join("\n")).not.toContain("evil.example");
+    });
+
+    test("v2 refuses a token that cannot be a header value, without echoing it", () => {
+      const problems = validateEnv({
+        ...email,
+        EMAIL_MAILKETING_API_VERSION: "v2",
+        EMAIL_MAILKETING_API_TOKEN: "sekrit value\nX: y"
+      });
+
+      expect(
+        problems.some((p) => p.startsWith("EMAIL_MAILKETING_API_TOKEN"))
+      ).toBe(true);
+      expect(problems.join("\n")).not.toContain("sekrit");
+    });
+
+    test("v2 without the stage-2 acknowledgement warns that production v2 is NOT approved; it is not an error", () => {
+      const env = {
+        ...email,
+        EMAIL_MAILKETING_API_VERSION: "v2",
+        EMAIL_MAILKETING_API_TOKEN: "real-looking-token"
+      };
+
+      expect(validateEnv(env)).toEqual([]);
+      expect(collectEnvWarnings(env).join(" ")).toMatch(/UNVERIFIED/);
+      expect(collectEnvWarnings(env).join(" ")).toMatch(/NOT approved/);
+    });
+
+    test("the acknowledgement silences the warning; v1 and unset never warn", () => {
+      expect(
+        collectEnvWarnings({
+          ...email,
+          EMAIL_MAILKETING_API_VERSION: "v2",
+          EMAIL_MAILKETING_V2_VERIFIED: "true"
+        })
+      ).toEqual([]);
+      expect(collectEnvWarnings(email)).toEqual([]);
+      expect(
+        collectEnvWarnings({ ...email, EMAIL_MAILKETING_API_VERSION: "v1" })
+      ).toEqual([]);
+    });
+
+    test("EMAIL_MAILKETING_V2_AUTH_SCHEME: x-api-token and bearer are clean, anything else is rejected", () => {
+      for (const ok of ["x-api-token", "bearer"]) {
+        expect(
+          validateEnv({ ...email, EMAIL_MAILKETING_V2_AUTH_SCHEME: ok })
+        ).toEqual([]);
+      }
+
+      for (const bad of ["Bearer", "x_api_token", "basic", "1"]) {
+        expect(
+          validateEnv({
+            ...email,
+            EMAIL_MAILKETING_V2_AUTH_SCHEME: bad
+          }).some((p) => p.startsWith("EMAIL_MAILKETING_V2_AUTH_SCHEME"))
+        ).toBe(true);
+      }
+    });
+
+    test("EMAIL_MAILKETING_V2_VERIFIED must be a boolean", () => {
+      expect(
+        validateEnv({ ...email, EMAIL_MAILKETING_V2_VERIFIED: "yes" }).some(
+          (p) => p.startsWith("EMAIL_MAILKETING_V2_VERIFIED")
+        )
+      ).toBe(true);
+    });
+
+    test("v2 with email enabled requires the token; disabled email does not", () => {
+      expect(
+        validateEnv({ ...email, EMAIL_MAILKETING_API_VERSION: "v2" }).some(
+          (p) => p.startsWith("EMAIL_MAILKETING_API_TOKEN")
+        )
+      ).toBe(true);
+      expect(
+        validateEnv({ ...base, EMAIL_MAILKETING_API_VERSION: "v2" })
+      ).toEqual([]);
+    });
+  });
+});
+
+describe("multi-instance rate limiter (#1285)", () => {
+  const has = (env: Record<string, string | undefined>) =>
+    validateEnv({ ...base, ...env }).some((p) =>
+      p.includes("APP_INSTANCE_COUNT")
+    );
+
+  test("one instance (or unset) needs no Redis", () => {
+    expect(has({})).toBe(false);
+    expect(has({ APP_INSTANCE_COUNT: "1" })).toBe(false);
+  });
+
+  test("more than one instance without Redis is an error", () => {
+    expect(has({ APP_INSTANCE_COUNT: "2" })).toBe(true);
+    expect(has({ APP_INSTANCE_COUNT: "3", REDIS_ENABLED: "false" })).toBe(true);
+    expect(has({ APP_INSTANCE_COUNT: "2", REDIS_ENABLED: "true" })).toBe(true);
+  });
+
+  test("more than one instance with Redis passes", () => {
+    expect(
+      has({
+        APP_INSTANCE_COUNT: "2",
+        REDIS_ENABLED: "true",
+        REDIS_URL: "redis://redis:6379"
+      })
+    ).toBe(false);
+  });
+
+  test("a malformed or zero count is rejected by the int rule", () => {
+    expect(has({ APP_INSTANCE_COUNT: "0" })).toBe(true);
+    expect(has({ APP_INSTANCE_COUNT: "two" })).toBe(true);
   });
 });

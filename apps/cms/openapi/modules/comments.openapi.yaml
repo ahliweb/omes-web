@@ -82,6 +82,9 @@ paths:
                     $ref: "#/components/schemas/PublicCommentPage"
         "429":
           description: Per-IP rate limit exceeded.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -104,11 +107,7 @@ paths:
         timing floor, or discover unpublished resources.
       security: []
       parameters:
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -147,6 +146,9 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "429":
           description: Per-IP rate limit exceeded.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -256,6 +258,9 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "429":
           description: Per-IP rate limit exceeded.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -311,6 +316,8 @@ paths:
                       - true
         "400":
           $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/comments/{id}/delete-request:
     post:
       operationId: requestPublicCommentDeletion
@@ -430,11 +437,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -506,11 +509,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: The comment was archived.
@@ -565,11 +564,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: The comment was soft-deleted.
@@ -614,11 +609,7 @@ paths:
           schema:
             type: string
             format: uuid
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: The comment was returned to pending.
@@ -660,11 +651,7 @@ paths:
         200, not an error — the applied decisions are real and must not be
         implied to have rolled back.
       parameters:
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -757,11 +744,7 @@ paths:
         mirrors a database CHECK constraint, so an out-of-range value is a 400
         rather than a constraint violation.
       parameters:
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:

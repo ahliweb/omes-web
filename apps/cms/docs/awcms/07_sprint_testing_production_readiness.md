@@ -189,6 +189,22 @@ flowchart TB
 
 The pyramid: many unit tests at the base, few end-to-end at the top; security & performance tests stand guard.
 
+> **Running every layer the way CI does: `bun run ci:local` (Issue #1001).**
+> `bun run check` runs the unit/contract layers with `DATABASE_URL` blank, so the
+> DB-gated integration layer and the browser layer only ever ran on GitHub. The
+> `ci:local` runner (`scripts/ci-local.ts`, reference in
+> [`ci-local.md`](ci-local.md)) runs them on your machine with the workflows'
+> own commands: `integration` = `bun run db:migrate` + `bun test tests/integration/`
+> (harness suite) + the legacy ad-hoc file list, each against a throwaway database
+> it creates and drops; `e2e` = build, start the server, seed through
+> `POST /api/v1/setup/initialize`, `bun run test:e2e`; `minimum-supported` = the
+> Bun 1.3.0 floor; plus `hygiene`, `changesets` and `quality`. A job it cannot run
+> on that machine is `SKIPPED (reason)` and the exit code is non-zero, so "the
+> integration tests were skipped" can never read as "they passed". It is the
+> verification before a push; GitHub's required checks
+> (ruleset `11653326`, [`branch-protection.md`](branch-protection.md)) still gate
+> merging.
+
 > **Real browser E2E (Playwright + Bun).** The harness now **does exist**
 > in this repo (Issue #166, ported from awcms-mini): `playwright.config.ts` +
 > `tests/e2e/*.e2e.ts`, run via `bun run test:e2e` (→ `bun --bun
@@ -210,9 +226,76 @@ playwright test`, Bun-only), separate from `bun test`
 > authenticated flow (login → session cookie → `/admin` guard → rendering the table
 > on every screen, including the masked login identifier on the users screen). It runs in
 > CI through the `e2e-smoke` job (`.github/workflows/ci.yml`), which brings up
-> `postgres:18.4`, runs `db:migrate`, then seeds one tenant+owner through
+> `postgres:18.6`, runs `db:migrate`, then seeds one tenant+owner through
 > `POST /api/v1/setup/initialize` (a real bootstrap) and hands
 > its credentials to the spec via env.
+
+> **Automated accessibility smoke (`@axe-core/playwright`, Issue #877).**
+> `tests/e2e/a11y-axe.e2e.ts` runs `AxeBuilder` (WCAG 2.0/2.1/2.2 A+AA tags, `wcag22aa` included)
+> against representative admin routes — `/admin`, `/admin/comments`,
+> `/admin/users`, `/admin/approvals`, `/admin/media`, `/admin/omes`,
+> `/admin/omes/jobs`, `/admin/site-profile` — in light AND dark theme (the
+> app's real `localStorage["awcms_theme"]` mechanism, not a CSS override), at
+> 360px and desktop, plus the ADR-0125 `ConfirmDialog`/`ReasonPanel` opened
+> then cancelled. It fails on any `critical`/`serious` violation and is
+> classified READ_WAVE (`tests/e2e/support/e2e-waves.ts`) — every dialog it
+> opens is cancelled, never submitted, so it mutates nothing through the app.
+> Run for real while adding it, it found and this repo fixed five shipped
+> defects (see the `awcms-browser-test` skill and
+> `docs/awcms/admin-ui-parity-matrix.md` §7 for the list). See that spec's
+> own header comment for why it runs under `reducedMotion: "reduce"` —
+> `.fade-in-up`'s entrance animation genuinely lowers rendered contrast
+> mid-transition, which is not what this smoke means to measure.
+
+> **Responsive overflow sweep (Issue #884).** `tests/e2e/responsive-360.e2e.ts`
+> loads every static `/admin/*` screen and asserts
+> `document.documentElement.scrollWidth <= innerWidth` (+1px) at four
+> viewports: **360px** (narrowest phone), **640×360** (a 1280×720 desktop at
+> 200% browser zoom — WCAG 2.1 SC 1.4.10 measures reflow in CSS px and
+> Playwright has no zoom API, so the equivalent CSS viewport is used),
+> **768px** (tablet portrait) and **1024px** (the #843 topbar overlap). Each
+> viewport is one `test()` in the same file with the same assertion; no
+> screen or width is exempted.
+
+> **Media upload compression (Issue #1221).** The browser-side image
+> compression behind the 2 MiB default cap is tested in three layers.
+> `tests/media-image-compression-plan.test.ts` (the pure planner: within-cap
+> untouched, GIF over the cap refused, never upscales, alpha keeps WebP, the
+> quality/long-edge steps and the floor),
+> `tests/media-image-compression.test.ts` (the orchestration against a fake
+> codec whose output size is a function of size and quality, so "fits at
+> quality 0.65" and "reaches the floor" are exact assertions) and
+> `tests/media-image-compression-browser.test.ts` (the `createImageBitmap` +
+> canvas adapter through an injected fake environment — `bun test` has no
+> canvas) run in `bun run check`; `tests/media-upload-client.test.ts` pins that
+> the session claims the compressed `byteSize` and type, and
+> `tests/admin-media-upload-compression-contract.test.ts` pins the page wiring
+> (live regions, `data-max-bytes`, translated messages, no CSP exemption). The
+> real-browser spec `tests/e2e/media-upload-compression.e2e.ts` (an oversize JPEG
+> is compressed and accepted, an oversize GIF is refused, the 360 px layout) is
+> WRITE_WAVE and **cannot run in the default `e2e-smoke` job**: the uploader is
+> rendered only with `NEWS_MEDIA_R2_ENABLED=true`, so it skips there (storage is
+> mocked with `page.route`, so a placeholder `NEWS_MEDIA_R2_*` block is enough
+> to run it).
+
+> **Single flight (Issue #1224).** Every form is double-submit protected by the
+> shared helpers in `src/lib/ui/admin-form-client.ts`, and that is tested at
+> three levels. `tests/admin-single-flight.test.ts` unit-tests the pure
+> in-flight state machine (`createSingleFlight`, injected ports) and the DOM
+> adapter against a minimal fake `document`: a second `submit` while pending
+> sends no second request, the flag is released on a throw and on `{ ok: false }`,
+> a page's own `lockElement` label survives, `lockElement` is idempotent, a
+> success that navigates keeps the lock, and `pageshow` with `persisted`
+> restores it. `tests/single-flight-source-contract.test.ts` fails when a page
+> script binds `submit` or a mutating `click` outside the helpers (explicit
+> allow-list in `scripts/lib/single-flight-audit.ts`) or when the audit table in
+> `docs/awcms/ui-single-flight-audit.md` is stale. The browser proof is
+> `tests/e2e/admin-offices-double-submit.e2e.ts` (write wave: a double click and
+> an Enter produce one `POST` and one row) and
+> `tests/e2e/login-double-submit.e2e.ts` (read wave: the login request is
+> fulfilled by the spec, one attempt is sent, and a refused attempt can be
+> retried). Like every e2e spec they run where a browser and a seeded tenant
+> exist (CI `e2e-smoke`).
 
 > **Test runner.** The runner is **`bun test`** (`bun:test`), with files in
 > `tests/`. The list of targets below is a **planning target for the ERP modules**,

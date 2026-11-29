@@ -1,5 +1,6 @@
 import { withTenantOrThrow } from "../../../lib/database/tenant-context";
 import { sanitizeErrorForLog } from "../../../lib/logging/error-sanitizer";
+import { toPersistableErrorMessage } from "../domain/persisted-error";
 import { log } from "../../../lib/logging/logger";
 import {
   recordCounter,
@@ -11,7 +12,7 @@ import type {
   DomainEventForHandler
 } from "../domain/consumer-types";
 import { evaluateDomainEventDeliveryRetry } from "../domain/delivery-retry";
-import { DOMAIN_EVENT_CONSUMERS } from "../infrastructure/consumer-registry";
+import { listDomainEventConsumers } from "../infrastructure/consumer-registry";
 
 /**
  * The dispatcher ("claim/dispatch/finalize using the shared worker runner,
@@ -174,6 +175,7 @@ async function recordDeliveryFailure(
       const newAttemptCount = Number(row.attempt_count) + 1;
       const maxAttempts = Number(row.max_attempts);
       const safeError = sanitizeErrorForLog(error);
+      safeError.message = toPersistableErrorMessage(safeError.message);
       const evaluation = evaluateDomainEventDeliveryRetry(
         error,
         newAttemptCount,
@@ -360,7 +362,7 @@ export async function dispatchDomainEventsForTenant(
     skipped: 0
   };
 
-  for (const consumer of DOMAIN_EVENT_CONSUMERS) {
+  for (const consumer of listDomainEventConsumers()) {
     if (await isConsumerPaused(sql, tenantId, consumer.name)) {
       continue;
     }
@@ -417,7 +419,7 @@ export async function dispatchDomainEventsForTenant(
  * Backlog/lag gauges ("observability for outbox lag, oldest pending age,
  * dispatch outcome, retry rate, consumer lag/checkpoint, and DLQ count with
  * low-cardinality labels"). `consumerName` is safe as a label — it is
- * always one of the small, fixed, code-defined `DOMAIN_EVENT_CONSUMERS`
+ * always one of the small, fixed, code-declared descriptor `domainEventConsumers`
  * entries, never tenant/request input. Called by
  * `scripts/domain-events-dispatch.ts` once per tenant per run, independent
  * of whether any deliveries were claimed THIS pass, so the gauge reflects
@@ -426,10 +428,82 @@ export async function dispatchDomainEventsForTenant(
  * `domain_event_dispatch_total` counter recorded in
  * `dispatchDomainEventsForTenant` above.
  */
+export type DomainEventBacklogRow = {
+  consumer_name: string;
+  status: string;
+  row_count: number;
+  oldest_age_seconds: number;
+};
+
+/**
+ * Issue #1412: the gauges are set from a cross-tenant AGGREGATE. Recording per
+ * tenant (the original shape) let whichever tenant ran last overwrite every
+ * other tenant's lag, so a stuck tenant in the middle of the loop was invisible.
+ * Counts add up and the oldest age is the maximum, per (consumer, status).
+ */
+export type DomainEventBacklogAggregate = Map<
+  string,
+  { consumerName: string; status: string; count: number; oldestAge: number }
+>;
+
+export function foldDomainEventBacklogRows(
+  aggregate: DomainEventBacklogAggregate,
+  rows: readonly DomainEventBacklogRow[]
+): void {
+  for (const row of rows) {
+    const key = `${row.consumer_name}\u0000${row.status}`;
+    const existing = aggregate.get(key);
+
+    aggregate.set(key, {
+      consumerName: row.consumer_name,
+      status: row.status,
+      count: (existing?.count ?? 0) + row.row_count,
+      oldestAge: Math.max(existing?.oldestAge ?? 0, row.oldest_age_seconds)
+    });
+  }
+}
+
+export function flushDomainEventBacklogGauges(
+  aggregate: DomainEventBacklogAggregate
+): void {
+  for (const entry of aggregate.values()) {
+    recordGauge("domain_event_delivery_backlog", entry.count, {
+      consumerName: entry.consumerName,
+      status: entry.status
+    });
+
+    if (entry.status === "pending") {
+      recordGauge(
+        "domain_event_delivery_oldest_pending_seconds",
+        entry.oldestAge,
+        { consumerName: entry.consumerName }
+      );
+    }
+  }
+}
+
+/** Single-tenant convenience: collect and record in one call (kept for callers that visit one tenant). */
 export async function recordDomainEventBacklogGauges(
   sql: Bun.SQL,
-  tenantId: string
+  tenantId: string,
+  aggregate?: DomainEventBacklogAggregate
 ): Promise<void> {
+  const target: DomainEventBacklogAggregate = aggregate ?? new Map();
+
+  foldDomainEventBacklogRows(
+    target,
+    await collectDomainEventBacklogRows(sql, tenantId)
+  );
+
+  if (aggregate === undefined) {
+    flushDomainEventBacklogGauges(target);
+  }
+}
+
+export async function collectDomainEventBacklogRows(
+  sql: Bun.SQL,
+  tenantId: string
+): Promise<DomainEventBacklogRow[]> {
   const rows = await withTenantOrThrow(
     sql,
     tenantId,
@@ -443,23 +517,5 @@ export async function recordDomainEventBacklogGauges(
     { workClass: "background_sync" }
   );
 
-  for (const row of rows as {
-    consumer_name: string;
-    status: string;
-    row_count: number;
-    oldest_age_seconds: number;
-  }[]) {
-    recordGauge("domain_event_delivery_backlog", row.row_count, {
-      consumerName: row.consumer_name,
-      status: row.status
-    });
-
-    if (row.status === "pending") {
-      recordGauge(
-        "domain_event_delivery_oldest_pending_seconds",
-        row.oldest_age_seconds,
-        { consumerName: row.consumer_name }
-      );
-    }
-  }
+  return rows as DomainEventBacklogRow[];
 }

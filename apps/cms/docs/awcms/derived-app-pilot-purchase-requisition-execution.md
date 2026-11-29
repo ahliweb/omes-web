@@ -171,7 +171,7 @@ Findings that change the top-level plan — the result of verifying against the 
 ## 3. Phase A — Scaffold the derived repo (vendor)
 
 1. Create the GitHub repo **`ahliweb/awcms-erp-pilot`** (private) + a local checkout
-   (e.g. `/home/data/dev_bun/awcms-erp-pilot`).
+   (e.g. `<erp-pilot-checkout>`).
 2. **Vendor base v5.1.1**: copy a clean snapshot of the base tree (without the base `.git`),
    fresh `git init`, `bun install`. Change `package.json` `name` → `awcms-erp-pilot`,
    `version` `0.1.0`. Keep every gate/skill/CI/Dockerfile.production.
@@ -391,9 +391,9 @@ send`) for every PR event, AND an `events.publishes` entry in `module.ts`.
   of the shape `{eventType, eventVersion, description}`). The parity test
   (`domain-event-registry-parity.test.ts`) enforces: registry↔AsyncAPI
   in both directions, `events.publishes` contains the module's own entries, no duplicates.
-- The `domain_event` consumer strategy requires editing the static consumer registry → for
-  the PR projection (a later increment) use **`cursor_table`** so the module stays
-  self-contained.
+- The `domain_event` consumer strategy no longer requires editing the consumer registry: the
+  consumer is declared in the owning module's `domainEventConsumers` (ADR-0134). For the PR
+  projection (a later increment) keep **`cursor_table`** so the module stays self-contained.
 
 ## 5. Phase C — Tests, gates, CI, PR, review, merge
 

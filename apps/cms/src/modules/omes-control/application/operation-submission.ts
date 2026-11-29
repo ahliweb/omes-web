@@ -179,7 +179,10 @@ export async function submitOmesOperation(
     // A workflow that resolves synchronously (e.g. zero required approvers)
     // is reflected immediately; otherwise the row stays 'requested' —
     // NEVER auto-approved — until a human decides via the pre-existing
-    // /workflows/tasks/{id}/decisions endpoint.
+    // /workflows/tasks/{id}/decisions endpoint, after which the
+    // `omes_control.workflow_verdict_settler` domain-event consumer
+    // (application/omes-workflow-settlement.ts, Issue #1335) applies the
+    // verdict to this row.
     const nextStatus = workflow.finished
       ? workflow.status === "approved"
         ? "approved"
@@ -198,6 +201,10 @@ export async function submitOmesOperation(
 
     return { outcome: "created", operationRequest: toSummary(linkedRows[0]!) };
   } catch (error) {
+    // tx-swallow-ok: Raised by the workflow engine on a healthy transaction
+    // (WorkflowDefinitionNotActiveError / InvalidWorkflowFactsError are
+    // thrown after read-only checks; the engine catches no database error
+    // beneath them).
     if (error instanceof WorkflowDefinitionNotActiveError) {
       // Definition was retired between the pre-check and this call (race) —
       // same refusal as the pre-check, and the row inserted above is left in

@@ -193,8 +193,9 @@ bite.
 - Domain events: register in `DOMAIN_EVENT_TYPE_REGISTRY` + `events.publishes` in
   module.ts + the asyncapi channel + the parity test
   (`domain-event-registry-parity.test.ts`). A `domain_event`-strategy consumer
-  requires a static edit to the consumer-registry → so the PR projection uses
-  **cursor_table** to keep the module self-contained.
+  is declared in the owning module's own `domainEventConsumers` (ADR-0134), so it
+  needs no edit to the runtime's consumer-registry. The PR projection still uses
+  **cursor_table** (a later increment) to keep the module self-contained.
 
 ## Deploy / compat / CI / env (important reality-check)
 
@@ -257,7 +258,7 @@ maturity promotion.
 ### Phase A — Derived repo (vendor)
 
 1. Create the GitHub repo **`ahliweb/awcms-erp-pilot`** (private) + a local
-   checkout (e.g. `/home/data/dev_bun/awcms-erp-pilot`).
+   checkout (e.g. `<erp-pilot-checkout>`).
 2. Vendor base awcms v5.1.1: copy the tree (a clean git snapshot, without the
    base `.git`), init a new git, `bun install`. Rename the `package.json` name →
    `awcms-erp-pilot` (version 0.1.0). Keep every gate/skill/CI/docker.

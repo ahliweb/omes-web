@@ -1,6 +1,14 @@
 import { defineModule } from "../_shared/module-contract";
 import { DEFAULT_COMMERCE_FEATURES } from "./domain/commerce-features";
 import {
+  CAMPAIGN_EMAIL_TEMPLATE_KEY,
+  CAMPAIGN_EMAIL_TEMPLATE_VARIABLES,
+  CONVERSATION_REPLY_TEMPLATE_KEY,
+  CONVERSATION_REPLY_TEMPLATE_VARIABLES,
+  CUSTOMER_OTP_TEMPLATE_KEY,
+  CUSTOMER_OTP_TEMPLATE_VARIABLES
+} from "./domain/commerce-email-categories";
+import {
   COMMERCE_CATEGORIES_ACTIVITY_CODE,
   COMMERCE_CATEGORY_PERMISSIONS,
   COMMERCE_FLASH_SALES_ACTIVITY_CODE,
@@ -212,6 +220,27 @@ export const commerceModule = defineModule({
     // tenant's own district code into the district/city name pair a
     // courier provider's destination search needs.
     "idn_admin_regions"
+  ],
+  // ADR-0164: declared, not registered. These three used to be registered by
+  // `registerDerivedEmailTemplateCategory` at import time inside the files that
+  // enqueue each mail, which lives in one process only, so `email:dispatch`
+  // could not render them. `extension-points:check` refuses that registration.
+  emailTemplateCategories: [
+    {
+      category: CUSTOMER_OTP_TEMPLATE_KEY,
+      allowedVariables: [...CUSTOMER_OTP_TEMPLATE_VARIABLES]
+    },
+    {
+      category: CONVERSATION_REPLY_TEMPLATE_KEY,
+      allowedVariables: [...CONVERSATION_REPLY_TEMPLATE_VARIABLES]
+    },
+    {
+      category: CAMPAIGN_EMAIL_TEMPLATE_KEY,
+      allowedVariables: [...CAMPAIGN_EMAIL_TEMPLATE_VARIABLES],
+      // Enqueued by `commerce:campaigns:dispatch` on the worker role; sql/936
+      // seeds the allow-list row the database guard (sql/410) requires.
+      workerInsert: true
+    }
   ],
   type: "domain",
   isCore: false,

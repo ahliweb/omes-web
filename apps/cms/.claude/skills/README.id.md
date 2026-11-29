@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:c2f11522b737f0fe29045ca5dfdd2a54851c4fc78592feb727cc3dfbaeec541c -->
+<!-- i18n-source-hash: sha256:40d261e0dfeacb6ae165523d95a509862ff8976901b445578f8a29eab3044561 -->
 
 # AWCMS Project Skills
 
@@ -43,7 +43,7 @@ Skill Claude Code tingkat-proyek untuk AWCMS. Setiap skill meng-encode standar d
 > Keluarga hari ini dua repo, `awcms` + [`awcms-astro`](https://github.com/ahliweb/awcms-astro)
 > (halaman publik + permukaan admin USER, ADR-0070). **KOREKSI:** versi sebelumnya menyatakan
 > implementasi ini "baru fondasi Sprint 1–2" dengan empat modul — itu **sudah
-> lama tidak benar**. Repo ini punya **25 modul terdaftar** dan `sql/001–sql/164`;
+> lama tidak benar**. Repo ini punya **40 modul terdaftar** dan `sql/001–sql/420`;
 > lihat [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) untuk daftar nyata.
 > Skill yang badannya masih menandai dirinya "BACAAN SAJA" tetap begitu — itu
 > per-skill, bukan pernyataan tentang repo secara keseluruhan.
@@ -103,7 +103,7 @@ Skill Claude Code tingkat-proyek untuk AWCMS. Setiap skill meng-encode standar d
 | `awcms-jualanku-porting`                     | **RENCANA** — porting Jualanku.info (ADR-0045): merchant = business scope, BFF, 5 bounded context. Belum ada kode                                                                  | docs/awcms/jualanku/                        |
 | `awcms-news-portal`                          | **HISTORIS** — modul dilebur ke `blog_content` (ADR-0044/#300); spesifikasi pra-merge, pakai `awcms-blog-content`                                                                  | news-portal/SKILL.md                        |
 | `awcms-idn-admin-regions`                    | Kerjakan bagian mana pun epic master data wilayah administratif Indonesia (Issue #655-#664)                                                                                        | idn-admin-regions/SKILL.md                  |
-| `awcms-social-publishing`                    | Kerjakan bagian mana pun epic social_publishing auto-posting outbox foundation (Issue #643-#647)                                                                                   | social-publishing/SKILL.md                  |
+| `awcms-social-publishing`                    | Kerjakan bagian mana pun modul social_publishing (publikasi berbasis akun dan job per akun, Issue #1145, ADR-0157)                                                                 | social-publishing/SKILL.md                  |
 | `awcms-data-lifecycle`                       | Daftarkan tabel bervolume tinggi ke registry retensi/partisi/arsip/legal hold/purge (Issue #745)                                                                                   | data-lifecycle/README.md, data-lifecycle.md |
 | `awcms-media-library`                        | Kelola/konsumsi modul media_library — registry objek media per-tenant, presigned R2 upload/finalize, reconcile, enforcement (ADR-0036)                                             | media-library/SKILL.md, ADR-0036            |
 | `awcms-seo-distribution`                     | Kelola/konsumsi modul seo_distribution — metadata SEO terpusat, rute discovery publik (robots/sitemap/feed), tata kelola redirect + telemetri 404 (ADR-0038/0039)                  | seo-distribution/SKILL.md, ADR-0038/0039    |
@@ -250,11 +250,13 @@ flowchart TD
 
 Selain skill, tersedia **subagent** untuk delegasi kerja penuh:
 
-| Agent                    | Peran                                               | Tools     |
-| ------------------------ | --------------------------------------------------- | --------- |
-| `awcms-coder`            | Implementasi issue end-to-end (Prompt Induk doc 12) | Semua     |
-| `awcms-reviewer`         | Review PR/diff terhadap DoD (read-only)             | Read-only |
-| `awcms-security-auditor` | Audit keamanan modul, verdict go-live (read-only)   | Read-only |
+| Agent                    | Peran                                               | Tools     | Model / effort    |
+| ------------------------ | --------------------------------------------------- | --------- | ----------------- |
+| `awcms-coder`            | Implementasi issue end-to-end (Prompt Induk doc 12) | Semua     | Sonnet / `medium` |
+| `awcms-reviewer`         | Review PR/diff terhadap DoD (read-only)             | Read-only | Sonnet / `high`   |
+| `awcms-security-auditor` | Audit keamanan modul, verdict go-live (read-only)   | Read-only | Opus / `high`     |
+| `pelaksana-sederhana`    | Sub-tugas sederhana, mekanis, risiko rendah         | Semua     | Haiku / `low`     |
+| `pelaksana-kritis`       | Sub-tugas kritis (hanya saat orchestrator Fable)    | Semua     | Opus / `high`     |
 
 Pola pakai: `awcms-coder` mengerjakan issue → `awcms-reviewer` mereview → modul sensitif diaudit `awcms-security-auditor`.
 

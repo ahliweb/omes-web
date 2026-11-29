@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](07_sprint_testing_production_readiness.md)
 
-<!-- i18n-source-hash: sha256:fec508eb11b30c088c1368e5513e291938625b3f977f9e19207767d8820a7d57 -->
+<!-- i18n-source-hash: sha256:9c7571af11e158605ce779995f688ff6d518da6e2b806d2a59be51ad745fe0fd -->
 
 # Bagian 7 — Sprint Plan, Testing Checklist, dan Production Readiness
 
@@ -191,6 +191,23 @@ flowchart TB
 
 Piramida: banyak unit test di dasar, sedikit end-to-end di puncak; security & performance test mengawal.
 
+> **Menjalankan setiap lapisan seperti CI: `bun run ci:local` (Issue #1001).**
+> `bun run check` menjalankan lapisan unit/kontrak dengan `DATABASE_URL`
+> dikosongkan, sehingga lapisan integrasi DB-gated dan lapisan browser selama ini
+> hanya berjalan di GitHub. Runner `ci:local` (`scripts/ci-local.ts`, rujukan di
+> [`ci-local.md`](ci-local.md)) menjalankannya di mesin Anda dengan perintah
+> workflow sendiri: `integration` = `bun run db:migrate` + `bun test
+tests/integration/` (suite harness) + daftar berkas legacy ad-hoc, masing-masing
+> terhadap database sementara yang dibuat dan dihapusnya; `e2e` = build,
+> menyalakan server, seed lewat `POST /api/v1/setup/initialize`, `bun run
+test:e2e`; `minimum-supported` = lantai Bun 1.3.0; ditambah `hygiene`,
+> `changesets`, dan `quality`. Job yang tidak bisa dijalankan di mesin itu
+> berstatus `SKIPPED (alasan)` dan exit code-nya bukan nol, sehingga "tes
+> integrasi di-skip" tidak pernah terbaca sebagai "lulus". Ini verifikasi sebelum
+> push; required checks GitHub (ruleset
+> `11653326`, [`branch-protection.md`](branch-protection.md)) tetap yang
+> menentukan merge.
+
 > **E2E browser sungguhan (Playwright + Bun).** Harness-nya kini **sudah ada**
 > di repo ini (Issue #166, port dari awcms-mini): `playwright.config.ts` +
 > `tests/e2e/*.e2e.ts`, dijalankan lewat `bun run test:e2e` (→ `bun --bun
@@ -212,9 +229,77 @@ playwright test`, Bun-only), terpisah dari `bun test`
 > ter-autentikasi penuh (login → cookie sesi → guard `/admin` → render tabel
 > tiap layar, termasuk login identifier ter-mask di layar users). Dijalankan di
 > CI oleh job `e2e-smoke` (`.github/workflows/ci.yml`), yang menyalakan
-> `postgres:18.4`, `db:migrate`, lalu men-seed satu tenant+owner lewat
+> `postgres:18.6`, `db:migrate`, lalu men-seed satu tenant+owner lewat
 > `POST /api/v1/setup/initialize` (bootstrap sungguhan) dan mengoperkan
 > kredensialnya ke spec via env.
+
+> **Smoke aksesibilitas otomatis (`@axe-core/playwright`, Issue #877).**
+> `tests/e2e/a11y-axe.e2e.ts` menjalankan `AxeBuilder` (tag WCAG 2.0/2.1/2.2
+> A+AA, termasuk `wcag22aa`) terhadap rute admin representatif — `/admin`, `/admin/comments`,
+> `/admin/users`, `/admin/approvals`, `/admin/media`, `/admin/omes`,
+> `/admin/omes/jobs`, `/admin/site-profile` — dalam tema terang MAUPUN gelap
+> (mekanisme sungguhan aplikasi `localStorage["awcms_theme"]`, bukan override
+> CSS), pada 360px dan desktop, plus `ConfirmDialog`/`ReasonPanel` ADR-0125
+> dibuka lalu dibatalkan. Ia gagal pada pelanggaran `critical`/`serious` apa
+> pun dan diklasifikasikan READ_WAVE (`tests/e2e/support/e2e-waves.ts`) —
+> setiap dialog yang dibukanya dibatalkan, tidak pernah dikirim, sehingga
+> tidak memutasi apa pun lewat aplikasi. Dijalankan sungguhan saat
+> menambahkannya, ia menemukan dan repo ini memperbaiki lima cacat yang
+> sudah terlanjur dikirim (lihat skill `awcms-browser-test` dan
+> `docs/awcms/admin-ui-parity-matrix.md` §7 untuk daftarnya). Lihat komentar
+> header spec itu sendiri untuk alasan ia berjalan di bawah `reducedMotion:
+"reduce"` — animasi masuk `.fade-in-up` benar-benar menurunkan kontras
+> terender di tengah transisi, yang bukan yang ingin diukur smoke ini.
+
+> **Sapuan overflow responsif (Issue #884).** `tests/e2e/responsive-360.e2e.ts`
+> memuat setiap layar `/admin/*` statis dan menegaskan
+> `document.documentElement.scrollWidth <= innerWidth` (+1px) pada empat
+> viewport: **360px** (ponsel tersempit), **640×360** (desktop 1280×720 pada
+> zoom browser 200% — WCAG 2.1 SC 1.4.10 mengukur reflow dalam piksel CSS dan
+> Playwright tak punya API zoom, jadi viewport CSS yang setara dipakai),
+> **768px** (tablet potret) dan **1024px** (tumpang-tindih topbar #843). Tiap
+> viewport adalah satu `test()` di berkas yang sama dengan asersi yang sama;
+> tak ada layar atau lebar yang dikecualikan.
+
+> **Kompresi upload media (Issue #1221).** Kompresi gambar di peramban di balik
+> batas default 2 MiB diuji dalam tiga lapis.
+> `tests/media-image-compression-plan.test.ts` (perencana murni: dalam batas
+> tidak disentuh, GIF melebihi batas ditolak, tidak pernah memperbesar, alpha
+> tetap WebP, langkah kualitas/sisi terpanjang dan batas bawah),
+> `tests/media-image-compression.test.ts` (orkestrasi terhadap codec palsu yang
+> ukuran keluarannya fungsi dari ukuran dan kualitas, sehingga "muat pada
+> kualitas 0,65" dan "mencapai batas bawah" adalah asersi yang tepat) dan
+> `tests/media-image-compression-browser.test.ts` (adaptor `createImageBitmap` +
+> canvas lewat lingkungan palsu yang diinjeksi — `bun test` tidak punya canvas)
+> berjalan di `bun run check`; `tests/media-upload-client.test.ts` memastikan
+> sesi mengklaim `byteSize` dan tipe hasil kompresi, dan
+> `tests/admin-media-upload-compression-contract.test.ts` memastikan kabel halaman
+> (live region, `data-max-bytes`, pesan terjemahan, tanpa pengecualian CSP). Spec
+> peramban sungguhan `tests/e2e/media-upload-compression.e2e.ts` (JPEG melebihi
+> batas dikompres dan diterima, GIF melebihi batas ditolak, tata letak 360 px)
+> adalah WRITE_WAVE dan **tidak dapat berjalan di job `e2e-smoke` default**:
+> pengunggah hanya dirender dengan `NEWS_MEDIA_R2_ENABLED=true`, sehingga dilewati
+> di sana (storage di-mock dengan `page.route`, jadi blok `NEWS_MEDIA_R2_*`
+> placeholder sudah cukup untuk menjalankannya).
+
+> **Single flight (Issue #1224).** Setiap form dilindungi dari double submit oleh
+> helper bersama di `src/lib/ui/admin-form-client.ts`, dan itu diuji pada tiga
+> tingkat. `tests/admin-single-flight.test.ts` menguji unit mesin state in-flight
+> yang murni (`createSingleFlight`, port yang disuntikkan) dan adaptor DOM
+> terhadap `document` palsu minimal: `submit` kedua saat tertunda tidak
+> mengirim request kedua, flag dilepas saat throw dan saat `{ ok: false }`,
+> label `lockElement` milik halaman tetap utuh, `lockElement` idempoten, sukses
+> yang berpindah halaman mempertahankan kunci, dan `pageshow` dengan `persisted`
+> memulihkannya. `tests/single-flight-source-contract.test.ts` gagal bila
+> script halaman memasang `submit` atau `click` yang mengubah data di luar
+> helper (allow-list eksplisit di `scripts/lib/single-flight-audit.ts`) atau bila
+> tabel audit di `docs/awcms/ui-single-flight-audit.id.md` usang. Bukti di
+> browser adalah `tests/e2e/admin-offices-double-submit.e2e.ts` (gelombang
+> write: klik ganda dan Enter menghasilkan satu `POST` dan satu baris) dan
+> `tests/e2e/login-double-submit.e2e.ts` (gelombang read: request login
+> dipenuhi oleh spec, satu percobaan terkirim, dan percobaan yang ditolak bisa
+> diulang). Seperti semua spec e2e, keduanya berjalan di tempat yang punya
+> browser dan tenant ter-seed (CI `e2e-smoke`).
 
 > **Runner test.** Runner = **`bun test`** (`bun:test`), berkas di
 > `tests/`. Daftar target di bawah bersifat **target rencana modul ERP**,

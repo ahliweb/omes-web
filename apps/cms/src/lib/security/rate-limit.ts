@@ -316,6 +316,42 @@ export function resolveClientIp(
 }
 
 /**
+ * Instances the deployment declares (`APP_INSTANCE_COUNT`, default 1). A
+ * malformed or sub-1 value reads as 1 here; `config:validate` is what rejects
+ * it, so a typo cannot make the limiter look multi-instance by accident.
+ */
+export function declaredInstanceCount(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): number {
+  const parsed = Number.parseInt(env.APP_INSTANCE_COUNT?.trim() ?? "", 10);
+
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
+}
+
+let warnedMultiInstanceWithoutRedis = false;
+
+function warnIfMultiInstanceWithoutRedis(): void {
+  if (warnedMultiInstanceWithoutRedis) return;
+
+  const instances = declaredInstanceCount();
+
+  if (instances <= 1) return;
+
+  warnedMultiInstanceWithoutRedis = true;
+
+  log("error", "security.rate_limit.multi_instance_without_redis", {
+    instances,
+    reason:
+      "APP_INSTANCE_COUNT > 1 but Redis is not configured: each instance counts its own window, so every rate limit is effectively multiplied by the instance count. Set REDIS_ENABLED=true and REDIS_URL (ADR-0066, #1285)."
+  });
+}
+
+/** Test-only: re-arm the once-per-process multi-instance warning. */
+export function resetMultiInstanceWarningForTests(): void {
+  warnedMultiInstanceWithoutRedis = false;
+}
+
+/**
  * Shared, cross-instance rate limit backed by Redis — ADR-0066.
  *
  * Fixed window, same semantics as `checkRateLimit`: `INCR` the window's counter
@@ -338,7 +374,12 @@ export async function checkSharedRateLimit(
   const client = deps.client === undefined ? getRedisClient() : deps.client;
 
   if (!client) {
-    // No Redis configured: single-instance topology, nothing to share.
+    // No Redis configured: correct for ONE instance, nothing to share. When
+    // the deployment declares several, this is the N x limit defect (#1285):
+    // `config:validate` refuses that profile, and this says so loudly if it
+    // still reaches runtime (preflight skipped). Never silent.
+    warnIfMultiInstanceWithoutRedis();
+
     return checkRateLimit(key, config, now);
   }
 
@@ -400,4 +441,52 @@ const RATE_LIMIT_COMMAND_TIMEOUT_MS = 250;
 /** Namespaced, prefix-scoped key so rate-limit counters cannot collide with cache entries. */
 function defaultRateLimitKey(raw: string): string {
   return buildRedisKey({ namespace: "rate-limit", key: raw });
+}
+
+/**
+ * Gives back ONE unit of a bucket that `checkSharedRateLimit` just charged, for
+ * a caller that charged it and then refused the request for a DIFFERENT reason
+ * (Issue #1008: a per-chat charge followed by a per-address `429`, which Telegram
+ * retries, would otherwise burn the chat's allowance on requests that never did
+ * any work). Best effort and never below zero: it only ever makes the limiter
+ * MORE permissive by one request the caller itself rejected, and a Redis failure
+ * is swallowed exactly as in the check (fail open).
+ */
+export async function refundSharedRateLimit(
+  key: string,
+  config: RateLimitConfig,
+  now: number = Date.now(),
+  deps: {
+    client?: { send(command: string, args: string[]): Promise<unknown> } | null;
+    buildKey?: (raw: string) => string;
+  } = {}
+): Promise<void> {
+  const client = deps.client === undefined ? getRedisClient() : deps.client;
+
+  if (!client) {
+    const existing = buckets.get(key);
+
+    if (
+      existing &&
+      now - existing.windowStart < config.windowMs &&
+      existing.count > 0
+    ) {
+      existing.count -= 1;
+    }
+
+    return;
+  }
+
+  const window = Math.floor(now / config.windowMs);
+  const redisKey = (deps.buildKey ?? defaultRateLimitKey)(`${key}:${window}`);
+
+  try {
+    await withRedisCommandTimeout(
+      client.send("DECR", [redisKey]) as Promise<unknown>,
+      RATE_LIMIT_COMMAND_TIMEOUT_MS,
+      "rate-limit DECR"
+    );
+  } catch {
+    // Fail open, as the check does.
+  }
 }

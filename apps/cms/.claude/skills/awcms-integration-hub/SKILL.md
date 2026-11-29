@@ -16,6 +16,20 @@ description: **ADR-0055 (2 August 2026): this is a BUILD-IT-HERE candidate, not 
 > this skill as the target specification for the port (via ADR admission;
 > `awcms-port-from-mini` is HISTORICAL), not as a code map you can call.
 > Verify `ls src/modules` before claiming anything exists.
+>
+> **STATUS UPDATE (2026-11-22): the hub is DEFERRED, not planned** —
+> [ADR-0169](../../../docs/adr/0169-integration-hub-admission-is-unimplemented-and-the-provider-boundary-already-lives-in-domain-owned-ports-and-outboxes.md)
+> (Accepted) set ADR-0019 to `Deferred`: no named consumer, so do not build
+> it; a future consumer goes through a fresh admission ADR.
+>
+> **Provenance (Issue #1408):** every "Issue #754" in this skill is the number
+> of the archived `awcms-mini` tracker, kept as history. In this repo #754 is an
+> unrelated merged newsletter PR; no issue here tracks the hub. Whether the hub
+> is still justified, versus the domain-owned provider ports/outboxes that now
+> exist (email, WhatsApp, Telegram, push, R2, commerce), is proposed in
+> [ADR-0169](../../../docs/adr/0169-integration-hub-admission-is-unimplemented-and-the-provider-boundary-already-lives-in-domain-owned-ports-and-outboxes.md)
+> (Proposed). Default until the owner decides: add a provider as a
+> domain-owned port + its own queue, not as an `integration_hub` adapter.
 
 `integration_hub` (`src/modules/integration-hub`, Issue #754, epic
 `platform-evolution` #738 Wave 3, `type: "system"` — ADR-0013 §1/§6, admission
@@ -87,11 +101,12 @@ from scratch.
    (`POST /api/v1/integration-hub/subscriptions`) — the internal event type it
    listens for, a `targetUrl` (SSRF-validated at write time), and an optional
    bounded declarative `filter`.
-2. `integration_hub`'s own static consumer
+2. `integration_hub`'s own consumer
    (`integrationHubOutboundFanoutConsumer`,
-   `application/outbound-fanout-consumer.ts`) is registered in
-   `domain-event-runtime/infrastructure/consumer-registry.ts`'s array — the
-   same additive extension point used by `workflow_approval`/
+   `application/outbound-fanout-consumer.ts`) is declared in its own
+   `ModuleDescriptor.domainEventConsumers` (ADR-0134); `domain-event-runtime`'s
+   `consumer-registry.ts` builds the registry from that and holds no consumer —
+   the same additive extension point used by `workflow_approval`/
    `organization_structure` to become real event PRODUCERs; this module is the
    first real third-party CONSUMER. It runs in the SAME transaction as the
    source event's commit — a same-process, DB-only (zero network calls)
@@ -213,9 +228,10 @@ minutes via cron/systemd timer, built on top of the shared worker runner
    event type** (`awcms.integration-hub.inbound-message.
 normalized`) — a future producer module that wants outbound webhook fan-out
    for its OWN event types adds them to
-   `integrationHubOutboundFanoutConsumer`'s `eventTypes` array
-   (`domain-event-runtime/infrastructure/consumer-registry.ts`) AND to the
-   allowlist check in `subscription-directory.ts` — the same
+   `integrationHubOutboundFanoutConsumer`'s `eventTypes` array in
+   `integration_hub`'s `module.ts` `domainEventConsumers` declaration (ADR-0134;
+   the registry is built from it, so no edit to `consumer-registry.ts`) AND to
+   the allowlist check in `subscription-directory.ts` — the same
    reviewed-source-code registration pattern used by other
    producers/consumers.
 

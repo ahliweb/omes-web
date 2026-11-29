@@ -2,6 +2,116 @@
 
 Every entry below is folded from `.changesets/` by `bun run release`, which also tags the release. The version is `MAJOR.MINOR.PATCH`, tagged `vX.Y.Z`; the next version is the largest `bump` declared among the changesets a release folds (see [`.changesets/README.md`](.changesets/README.md)) — never a level chosen at release time from a list of file names.
 
+## [0.3.0] — 2026-11-29
+
+### Reference-only UI/UX redesign of the OMES public site
+
+Adds `design/redesain-ui-ux-2026-10/`, a design proposal for the `landing` build profile that
+starts from what `docs/ui-ux.md` already decided (the OMES theme tokens, self-hosted Public Sans and
+JetBrains Mono, Indonesian-only copy, the Control Center as a labelled illustration) rather than
+inventing a new look. Nothing in it is implemented or calls an API, so no runtime behaviour changes.
+
+- Home with a quick-start terminal per profile and channel, the authority layers, and a roadmap
+  section that separates what the CLI does today from what is staged.
+- A proposed `/modul` route listing the OMES modules and CLI commands with search and filters and
+  no paging, plus the shared static, contact and 404 pages and their 360 px views.
+- A per-route spec and ten UI findings, among them the BjekMart favicon still served by this build
+  and home-page copy that predates the third (`hermes`) profile; a proposed OMES mark is included.
+
+### Pin OMES-Web's product identity and inventory inherited awcms-one names
+
+Corrects first-party text that still described this repository as the `awcms-one` template or the
+BjekMart store: `AGENTS.md` now states what `ahliweb/omes-web` is, who owns what across
+`omes-web`, `awcms-one`, `awcms` and the separate `ahliweb/omes` repository, and how bare issue
+numbers are read; `README`, `SUPPORT`, `CONTRIBUTING`, `SECURITY`, `GOVERNANCE`,
+`CODE_OF_CONDUCT`, `docs/status.md` and the issue-form links point at `ahliweb/omes-web`, while
+template-era issue links are qualified as `ahliweb/awcms-one#NNN`. `docs/template.md` is reframed as
+the retained template mechanism (its profile matrix is unchanged). The root `package.json` gets the
+real repository URL and description.
+
+`docs/deployment.md` gains "Persistent identifiers inherited from awcms-one": every Compose
+project, volume, image, env key, backup label, cron file, database role, migration range and
+browser-storage key that still carries the template name, and what a separately approved rename
+would have to include. Nothing is renamed. The root workspace name stays `omes` because renaming
+it needs a `bun.lock` regeneration that also churns dependency versions.
+
+### Landing page shows the verified OMES v0.6.0 release, not a hardcoded v0.4.0
+
+The `landing` home page hardcoded `Pre-alpha · v0.4.0`, a `v0.4.0` bootstrap URL and copy claiming
+`v0.4.0`, while `ahliweb/omes` had published `v0.6.0` (annotated tag, stable, 2026-09-28).
+
+- One read-only build-time file, `apps/storefront/src/config/omes-rilis.json`, now holds the tag,
+  tag object, commit, release/changelog/install-guide links, installer blob sha and sha256, and the
+  install command. `omes-rilis.ts` validates it and fails the build on a malformed or inconsistent
+  file; `Beranda.astro` renders the version chip, description, install section and links from it
+  only. No origin is added to the derived CSP (the new links are navigation).
+- The printed command is `curl -fsSL https://raw.githubusercontent.com/ahliweb/omes/v0.6.0/install/bootstrap.sh | bash -s -- --ref v0.6.0`.
+  The `--ref` pin is required: the `v0.6.0` bootstrap still defaults `OMES_DEFAULT_STABLE_TAG` to
+  `v0.4.0`, so without it the command would install `v0.4.0`. OMES's own `v0.6.0` README still
+  shows the old command (upstream discrepancy, recorded in `docs/alur-kerja-pengembangan.md`).
+- `bun run verify:omes-release` (`tools/omes-release-verify.mjs`) checks the file against the
+  GitHub API (published, not a prerelease, tag object, commit, installer blob sha) without ever
+  downloading or executing the installer, and fails closed (distinct exit codes) on any network
+  or API error. `.github/workflows/omes-release-verify.yml` runs it on related PRs, weekly and on
+  demand; it is deliberately not a required check because it depends on the network.
+- Offline tests cover the schema, the command format, the built landing page (the exact command
+  once, no other OMES version literal, CSP unchanged) and the verifier with fixtures.
+
+### Audit `main` protection and the `apps/cms` subtree ancestry (issue #23)
+
+Two new audits keep the merge-commit-only rule for subtree syncs true instead of remembered.
+
+- `bun run audit:repo-settings` reads the live GitHub settings (merge methods, `main` protection, rulesets) and fails if squash/rebase is on, merge commits are off, force-push/deletion is allowed, `enforce_admins` is off, linear history is on, fewer than 1 review is required, a required check is missing, or a ruleset grants bypass. It exits 2 (fail closed) when the settings cannot be read. Maintainer-run: branch protection needs admin rights.
+- `bun run audit:subtree` checks the subtree's history against a new single record, `ops/awcms-subtree.json` (`lastSyncCommit`): ancestry, `git merge-base HEAD awcms/main`, the narrowed no-tags `awcms` remote, and upstream tags leaking into the product namespace. A subtree-sync PR now updates that record in the same change.
+- New `.github/workflows/governance.yml` runs `audit:subtree` on PRs, pushes, weekly and on demand — on probation, not a required check.
+- `docs/alur-kerja-pengembangan.md` is rewritten to this repository's verified settings, with a break-glass procedure and a restore-from-merge plan; `AGENTS.md` lists the new audits and the Bun pin in `governance.yml`.
+
+### Point the working contract at product development flow v2.0.0
+
+Adds a "Product development flow (v2.0.0)" section to `AGENTS.md` (and its Indonesian mirror) and a one-line pointer in `docs/omes-admin-ui-ux.md` to the new step-4 expectations. No runtime behaviour changes.
+
+- Product work is placed on the 18-step flow before it starts; UX/UI is validated at step 4, before the data model and contract, and step 11 runs per slice as frontend, backend, integration.
+- Here the storefront is 11.1 and local `apps/cms` module work is 11.2; a screen with no data source in the contract is not ready, and authorization is never frontend-only.
+- The flow document inside `apps/cms` is upstream's copy and stays at v1 until the next subtree sync; it is deliberately not edited.
+
+### Neutralise references to the owner's internal standard
+
+Source citations in `AGENTS.md`, `AGENTS.id.md`, `docs/omes-admin-ui-ux.md` (and its Indonesian mirror), the embedded deploy skill and the skills-check script and test now name the owner's internal cross-portfolio standard in plain text instead of a repository link. The `apps/cms` edits mirror the same change upstream. No behaviour change.
+
+### Upgrade third-party versions (Bun 1.4.4, PostgreSQL 18.6)
+
+Raises Bun to `1.4.4` in every root-owned pin (`packageManager`, `engines.bun`, every `bun-version` in the root workflows, and `apps/storefront/Dockerfile`), PostgreSQL to `18.6` (`compose*.yaml`, `docker/backup/Dockerfile`, the CI service and the docs that name it), and moves `@astrojs/check` to `^0.9.12` in `apps/storefront`. GitHub Actions `actions/upload-artifact` (v7.0.2), `docker/login-action` (v4.8.0) and `github/codeql-action` (v4.39.3) move to the newest release in their major, SHA pins kept.
+
+- `astro`, `@astrojs/node`, `@playwright/test` and `@types/bun` are **held**: their versions in `bun.lock` are shared with `apps/cms`, which is upstream-owned, so raising them would change what `apps/cms` resolves. They move with the next subtree sync.
+- `apps/cms/package.json` keeps its own `packageManager` (`bun@1.4.2`), a documented divergence.
+- `typescript` 7 is a major jump and is not taken.
+- `@axe-core/playwright` is held at `~4.13.0`: 4.14.0 (axe-core 4.14) reports new `label-content-name-mismatch` findings in a sibling AWCMS-One product's a11y scan that 4.13.0 does not, and the e2e axe gate here is not run locally.
+
+### Bound conversation observability to product and host owners
+
+Documents CarikBot-inspired conversation concepts as research only, preserving AWCMS Control Center and OMES/Hermes authority while excluding a second chatbot engine or privileged host path. Adds EN/ID docs and index pointers.
+
+### Replace CodeQL with OpenGrep SAST and gitleaks
+
+CodeQL is removed from CI and replaced by a `keamanan` workflow (job `keamanan / sast-rahasia-dependensi`: gitleaks over the commit range plus OpenGrep SAST), under the internal cross-portfolio standard (DL-098). The reason is licensing: GitHub's CodeQL terms do not permit use on non-open-source code or in CI without a GitHub Advanced Security licence, and the owner chose a single security path for every repository.
+
+- Removed `.github/workflows/codeql.yml` and `.github/codeql/`; nothing uploads to Code scanning any more.
+- Added `.github/workflows/keamanan.yml`, `tools/ci/sast/` (pinned OpenGrep `v2.1.0`, copied `opengrep-rules` (212 rules: 203 JavaScript/TypeScript and 9 GitHub Actions workflow), local rules, tests) and `tools/ci/sast/baseline.json`, which holds the `ERROR` findings present at adoption and may only shrink. Dependency audit stays in `ci.yml`.
+- Updated `SECURITY.md`, `AGENTS.md`, `README.md`, `docs/status.md` and `docs/alur-kerja-pengembangan.md` (and their Indonesian mirrors). The context `Analyze (javascript-typescript)` must be removed from branch protection by the owner.
+
+### Neutralise the reference to the internal guideline repository
+
+`AGENTS.md`, `docs/omes-admin-ui-ux.md` and their Indonesian mirrors linked to a private guideline repository from this public repo. The links and the repository name are replaced by the neutral phrase "internal cross-portfolio standard", with no link. The sentences keep their meaning. No runtime behaviour changes.
+
+### Align the pins and mirrors that several merged changes touched at once
+
+Integrating the open pull requests of wave 1 into one branch exposed three places where two changes each made sense alone but disagreed together. No runtime behaviour changes.
+
+- `governance.yml`, `keamanan.yml` and `omes-release-verify.yml` pinned Bun `1.4.2` while the toolchain upgrade moved `packageManager` to `1.4.4`, which `tests/versi-toolchain.test.mjs` rightly refuses. All root workflows now name `1.4.4`.
+- `repo-settings-policy.mjs` no longer lists `Analyze (javascript-typescript)` among the required contexts: the CodeQL workflow that produced it is gone, so `tests/repo-settings-policy.test.mjs` could not find a job by that name.
+- `docs/fastplaz-concepts.md` gained its Indonesian mirror, and every `i18n-source-hash` marker was recomputed against the merged English source.
+- `bun audit --audit-level=low` started failing on three new advisories (an `astro` attribute-injection XSS and an `@astrojs/node` image-endpoint file read, both fixed in later releases). `bun audit fix` moved only `bun.lock`, within the existing ranges: `astro` 7.3.5 to 7.4.7 and `@astrojs/node` 11.1.6 to 11.1.12. No `package.json` changed, and no advisory is ignored.
+
 ## [0.2.0] — 2026-10-24
 
 ### The site no longer shows a phone number or street address OMES never published

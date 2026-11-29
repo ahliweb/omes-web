@@ -1,18 +1,18 @@
 {
   "name": "omes",
   "type": "module",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "OMES — dibuat dari template awcms-one.",
+  "description": "OMES-Web — public website, CMS, and deployment for the OMES product (derived from the ahliweb/awcms-one template).",
   "homepage": "https://omes.ahlikoding.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/GANTI-ORG/omes.git"
+    "url": "git+https://github.com/ahliweb/omes-web.git"
   },
   "license": "MIT",
-  "packageManager": "bun@1.4.2",
+  "packageManager": "bun@1.4.4",
   "engines": {
-    "bun": ">=1.4.2"
+    "bun": ">=1.4.4"
   },
   "workspaces": [
     "apps/*",
@@ -28,7 +28,10 @@
     "audit:dokumen": "bun packages/gerbang/audit-dokumen.mjs",
     "audit:rilis": "bun packages/gerbang/audit-rilis.mjs",
     "audit:translation": "bun packages/gerbang/check-docs-translation.mjs",
+    "verify:omes-release": "bun tools/omes-release-verify.mjs",
     "audit:graf": "bun packages/gerbang/audit-graf.mjs",
+    "audit:repo-settings": "bun tools/repo-settings-guard.mjs",
+    "audit:subtree": "bun tools/subtree-ancestry-check.mjs",
     "knowledge:check": "bun run audit:graf",
     "knowledge:graph:update": "bun tools/knowledge-graph-update.mjs",
     "knowledge:graph:combine": "bun tools/knowledge-graph-combine.mjs",

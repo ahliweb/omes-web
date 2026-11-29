@@ -1,10 +1,10 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](alur-kerja-pengembangan.md)
 
-<!-- i18n-source-hash: sha256:87e1af0e74bc13f4990c881d4f157b6ef615e4c89f498f26daec3a10cc81a258 -->
+<!-- i18n-source-hash: sha256:14d9c4890b144db027056dea8b4a319553096bc4b01872780ec3f8112fb1a4c7 -->
 
 # Alur kerja pengembangan
 
-Branching, konvensi changeset buatan-sendiri, pemotongan rilis, dan branch protection GitHub nyata repositori ini — dibaca dari pengaturan live repositori ini sendiri, bukan dari apa yang direncanakan, karena keduanya sejak itu berbeda (lihat catatan di akhir bagian ini).
+Branching, konvensi changeset buatan-sendiri, pemotongan rilis, dan branch protection GitHub nyata repositori ini — dibaca dari pengaturan live repositori ini sendiri, bukan dari apa yang direncanakan.
 
 ## Branching dan PR
 
@@ -12,30 +12,85 @@ Satu branch per issue, dipotong dari `main`; PR kembali ke `main`, berjudul meru
 
 ## Branch protection pada `main`
 
-Diverifikasi langsung terhadap pengaturan GitHub repositori ini, paling akhir diverifikasi ulang untuk issue #214 (24 September 2026) dengan:
+Dibaca dari pengaturan GitHub live `ahliweb/omes-web` sendiri pada 25 Oktober 2026 (issue #23), bukan dari apa yang direncanakan. Pengaturannya sudah diubah setelah issue dibuat, sehingga bukti awal issue ("tanpa proteksi / squash diizinkan") sudah basi — pelajaran yang melahirkan `bun run audit:repo-settings`, perintah yang dijalankan maintainer, membaca endpoint yang sama, dan gagal bila salah satu baris di bawah tidak lagi benar:
 
 ```
-gh api repos/ahliweb/awcms-one/branches/main/protection
-gh api repos/ahliweb/awcms-one --jq '{has_wiki, allow_merge_commit, allow_squash_merge, allow_rebase_merge, delete_branch_on_merge, security_and_analysis}'
+gh api repos/ahliweb/omes-web
+gh api repos/ahliweb/omes-web/branches/main/protection
+gh api repos/ahliweb/omes-web/rulesets
 ```
 
 | Pengaturan | Nilai |
 | --- | --- |
-| Status check wajib | Dua belas context: `check-cms`, `Check (toko)`, `Check (berita)`, `Check (landing)`, `template-init-smoke (toko)`, `template-init-smoke (berita)`, `template-init-smoke (landing)`, `template-init-smoke (root-suite)`, `e2e (toko)`, `e2e (berita)`, `e2e (landing)`, `Analyze (javascript-typescript)` — keempat leg `template-init-smoke` dipromosikan menjadi wajib pada issue #182, ketiga leg `e2e` pada issue #215, `Analyze (javascript-typescript)` (status check milik job workflow `codeql` sendiri — lihat "CI: workflow kelima, kini wajib — `codeql`" di bawah untuk alasan memilih context itu, bukan check `CodeQL` yang bersebelahan) pada issue #214, di samping keempat leg `ci.yml` yang sudah wajib sejak increment 6 (issue #137) |
-| Strict (branch harus up to date sebelum merge) | Ya |
-| Force push | Ditolak |
-| Penghapusan branch | Ditolak |
+| Metode merge | Merge commit **diizinkan**; squash **mati**; rebase **mati** (`allow_merge_commit=true`, `allow_squash_merge=false`, `allow_rebase_merge=false`). `delete_branch_on_merge` aktif |
+| Status check wajib | Sebelas context: `Check (toko)`, `Check (berita)`, `Check (landing)`, `check-cms`, `template-init-smoke (toko)`, `template-init-smoke (berita)`, `template-init-smoke (landing)`, `template-init-smoke (root-suite)`, `e2e (toko)`, `e2e (berita)`, `e2e (landing)` — semuanya dilaporkan GitHub Actions. Context kedua belas, `Analyze (javascript-typescript)` (issue #214), milik workflow CodeQL yang tidak ada lagi (DL-098); pemilik harus mencabutnya dari branch protection, dan sebelum itu dilakukan sebuah PR bisa menunggu selamanya pada check yang tidak dilaporkan apa pun. Daftarnya ada di satu tempat, `packages/gerbang/lib/repo-settings-policy.mjs`, dan `tests/repo-settings-policy.test.mjs` membuktikan setiap entri adalah nama job nyata di `.github/workflows/` |
+| Strict (branch harus mutakhir sebelum merge) | Ya |
+| Review wajib | **1 review persetujuan**; persetujuan basi dibatalkan saat ada push baru; review code-owner tidak wajib; persetujuan atas push terakhir tidak wajib |
+| Resolusi percakapan wajib | Ya |
+| Enforce untuk admin | **Ya** — administrator tidak bisa merge melewati check yang merah atau tertunda, atau review yang belum ada |
+| Force push / penghapusan branch | Ditolak / ditolak |
+| Required linear history | **Tidak, dengan sengaja** — itu melarang merge commit sungguhan yang menjadi dasar model subtree riwayat-lengkap (lihat "Penyematan subtree" di [`AGENTS.md`](../AGENTS.md#the-subtree-embed)). `audit:repo-settings` gagal bila ada yang menyalakannya |
 | Tanda tangan wajib | Tidak |
-| Berlaku untuk admin | **Ya**, sejak issue #182 — seorang admin tidak lagi bisa merge melewati status check wajib yang merah atau masih pending |
-| Riwayat linear wajib | Tidak, dengan sengaja — itu akan berbenturan dengan model subtree riwayat-lengkap (lihat "The subtree embed" di [`AGENTS.md`](../AGENTS.md#the-subtree-embed)), yang bergantung pada merge commit sungguhan, bukan riwayat linear hasil rebase |
-| Resolusi percakapan wajib | **Ya**, sejak issue #182 — setiap percakapan review di sebuah PR harus ditandai selesai sebelum PR itu bisa merge |
-| Review wajib / code owner | Tidak — repositori ini punya satu maintainer aktif, jadi jumlah approval wajib akan memblokir setiap PR pada penulisnya sendiri; berkas `CODEOWNERS` (hanya `apps/cms/.github/CODEOWNERS` yang ada hari ini, dan itu milik upstream, bukan milik repositori ini) sifatnya informatif saja kecuali pengaturan branch protection "require review from code owners" juga diaktifkan — dan itu tidak diaktifkan |
+| Lock branch | Tidak |
+| Ruleset repositori | **Tidak ada** (`gh api repos/ahliweb/omes-web/rulesets` mengembalikan `[]`). Repositori ini dimiliki pengguna, jadi ruleset organisasi pun tidak berlaku. Bila ada yang ditambahkan, `audit:repo-settings` gagal tertutup pada ruleset aktif mana pun yang mencantumkan bypass actor |
 
-`check-cms` ditambahkan ke daftar wajib setelah dua run hijau di `main`, memakai perintah persis yang dicatat lebih dulu oleh [`docs/deployment.md`](deployment.id.md) dan PR issue #25 sendiri — lihat "CI: dua job" di bawah untuk apa yang dijalankan masing-masing. `delete_branch_on_merge` aktif di seluruh repositori (juga diverifikasi lewat `gh api repos/ahliweb/awcms-one`), jadi branch yang sudah di-merge dibersihkan otomatis tanpa memandang strategi merge.
+### Kebijakan bypass yang berlaku
 
-**Squash dan rebase merge kini dinonaktifkan di seluruh repositori (issue #149).** Diverifikasi lewat `gh api repos/ahliweb/awcms-one`: `allow_merge_commit=true`, `allow_squash_merge=false`, `allow_rebase_merge=false`. Branch protection (tabel di atas) masih hanya menamai status check wajib — ia sendiri tidak membatasi metode merge, dan GitHub tidak bisa membatasi metode merge khusus ke PR yang menyentuh satu path — jadi jebakan mekanis yang dideskripsikan [ADR-0001](adr/0001-git-subtree-with-full-history-for-apps-cms.md) (PR sinkronisasi subtree di-merge dengan apa pun selain merge commit) kini ditutup dengan satu-satunya cara yang diizinkan GitHub: di seluruh repositori. Konsekuensi operasional untuk PR biasa yang tidak menyentuh `apps/cms` sama dengan untuk sinkronisasi subtree — merge commit adalah satu-satunya opsi yang ditawarkan tombol merge; `delete_branch_on_merge` tetap membersihkan branch tanpa memandang itu. **Required linear history tetap dinonaktifkan**, dengan sengaja: itu akan berbenturan dengan model subtree riwayat-lengkap, yang bergantung pada merge commit sungguhan, bukan riwayat linear hasil rebase.
+Tidak ada. `enforce_admins` aktif dan tidak ada ruleset, jadi tidak ada aktor — termasuk pemilik — yang bisa push ke `main` atau merge PR melewati aturan di atas. Satu-satunya jalan melewatinya adalah mengubah pengaturannya sendiri, yaitu prosedur break-glass di bawah, bukan yang lain.
 
-**Pengaturan repositori lain, diverifikasi dengan cara yang sama (issue #182):** wiki dinonaktifkan (`has_wiki: false`) — diverifikasi kosong lebih dulu (`ahliweb/awcms-one.wiki.git` tidak pernah ada, jadi menonaktifkannya tidak menghilangkan apa pun) — karena dokumentasi repositori ini sudah hidup di `docs/**`, bukan wiki terpisah. Secret scanning dan secret-scanning push protection keduanya aktif, begitu juga Dependabot security updates. Dua toggle terkait yang juga dicoba diaktifkan maintainer pada perubahan yang sama, `secret_scanning_non_provider_patterns` dan `secret_scanning_validity_checks`, tetap `disabled`: `PATCH` lewat `gh api` diterima tanpa galat, tapi pengaturannya tidak sungguh-sungguh berubah — keduanya tampaknya membutuhkan lisensi GitHub Secret Protection yang tidak bisa diaktifkan repositori publik milik perorangan. Jalankan ulang perintah kedua di atas untuk memeriksa apakah itu sudah berubah.
+### Arti satu review wajib dengan satu maintainer
+
+GitHub tidak mengizinkan penulis menyetujui PR-nya sendiri. Dengan satu maintainer, review wajib karena itu **memblokir setiap PR yang dibuka maintainer** sampai akun kedua menyetujuinya — kolaborator, atau akun bot reviewer yang ditambahkan sebagai kolaborator. Ini pertukaran yang disengaja: proteksi yang menjamin tak seorang pun (termasuk otomasi yang memegang token maintainer) bisa memasukkan perubahan tanpa review ke `main` adalah proteksi yang sama yang membuat maintainer menunggu reviewer. Jangan "memperbaiki" penantian itu dengan menurunkan jumlahnya atau mematikan `enforce_admins`; tambahkan reviewer, atau pakai prosedur break-glass bila menunggu tidak terjangkau. `audit:repo-settings` gagal bila jumlahnya turun di bawah 1.
+
+### Metode merge dan jebakan subtree
+
+GitHub tidak bisa membatasi metode merge ke PR yang menyentuh satu path, jadi aturan bahwa PR sinkronisasi subtree harus di-merge dengan merge commit ([ADR-0001](adr/0001-git-subtree-with-full-history-for-apps-cms.md)) ditegakkan di seluruh repositori: squash dan rebase dimatikan, dan tombol merge hanya menawarkan merge commit. Branch protection saja tidak membatasi metode merge, itulah sebabnya pengaturan repositori ikut diaudit di samping proteksinya.
+
+### Memeriksanya
+
+```
+bun run audit:repo-settings                 # live: butuh `gh` masuk sebagai ADMIN repositori
+bun run audit:repo-settings --from <dir>    # fixture: repo.json, protection.json, rulesets.json
+bun run audit:subtree --require-remote      # riwayat, bukan pengaturan — lihat di bawah
+```
+
+`audit:repo-settings` keluar `0` bila setiap baris benar, `1` bila ada pengaturan yang salah, dan `2` bila pengaturan tidak bisa dibaca (tanpa `gh`, belum masuk, bukan admin, luring). **Exit `2` adalah kegagalan, bukan lulus**: pengaturan yang tak terbaca tidak dianggap patuh. Membaca branch protection butuh hak administrator repositori, yang tidak dimiliki `GITHUB_TOKEN` sebuah workflow, jadi audit ini **dijalankan maintainer** — setelah setiap perubahan pengaturan, pada setiap pemotongan rilis, dan bulanan — bukan langkah CI.
+
+### Ancestry subtree: `governance.yml` dan `audit:subtree`
+
+Pengaturan mencegah squash ditawarkan; ia tidak bisa menunjukkan bahwa riwayat di bawahnya masih sehat. `bun run audit:subtree` (`tools/subtree-ancestry-check.mjs`) membaca riwayatnya sendiri, terhadap satu catatan yang bisa dibaca mesin, [`ops/awcms-subtree.json`](../ops/awcms-subtree.json), yang menyimpan commit upstream tempat `apps/cms` terakhir disinkronkan. Ia memeriksa bahwa:
+
+- `lastSyncCommit` yang tercatat adalah leluhur `HEAD`, dan `git merge-base HEAD awcms/main` sama dengannya — sehingga sinkronisasi yang masuk tanpa memperbarui catatan (merge base lebih baru dari catatan) dan sinkronisasi yang di-squash/rebase (catatan tidak berada di jalur menuju upstream) sama-sama tertangkap;
+- remote `awcms`, bila ada, hanya mengambil `main`, memiliki `tagOpt --no-tags`, dan menunjuk ke upstream yang tercatat;
+- setiap tag lokal cocok dengan pola produk (`^v\d+\.\d+\.\d+$`) dan tak satu pun menunjuk ke dalam riwayat upstream sendiri (leluhur `lastSyncCommit`), yang merupakan ciri tag rilis upstream yang terimpor oleh fetch biasa;
+- klon tidak dangkal (ancestry tidak bisa dinilai dari klon dangkal; pemeriksaan menolak, bukan menebak).
+
+**Setiap PR sinkronisasi subtree memperbarui `ops/awcms-subtree.json` di perubahan yang sama**; sinkronisasi belum selesai sebelum itu, dan audit akan mengatakannya. Audit berjalan di [`.github/workflows/governance.yml`](../.github/workflows/governance.yml) pada pull request, push ke `main`, jadwal mingguan, dan dispatch manual (checkout riwayat penuh, remote upstream ditambahkan dipersempit dan `--no-tags`). **`governance / subtree-ancestry` dalam masa percobaan dan BELUM menjadi status check wajib**; ia dipromosikan hanya setelah riwayat run pasca-pengenalan menunjukkan tidak ada kegagalan palsu, jalur yang sama dengan `e2e` dan `template-init-smoke` — dan promosinya adalah perubahan terpisah pada proteksi `main` ditambah `EXPECTED_REQUIRED_CONTEXTS`. Ia sengaja tetap di luar `bun test` akar yang telanjang: butuh riwayat penuh dan ref upstream yang sudah di-fetch, sehingga tes unitnya (`tests/subtree-ancestry.test.mjs`) membangun repositori git sekali pakai.
+
+### Prosedur break-glass
+
+Untuk keadaan darurat yang tidak bisa menunggu review — `main` rusak, rahasia bocor yang perlu perbaikan dalam satu jam — dan hanya itu:
+
+1. **Siapa.** Pemilik repositori (administrator pengaturan). Tak seorang pun selain itu, dan tidak ada otomasi.
+2. **Utamakan tidak menyentuh aturan.** Buka PR dan minta kolaborator menyetujuinya, atau revert commit bermasalah lewat PR biasa. Pengaturan hanya diubah bila keduanya tidak sempat.
+3. **Catat dulu.** Sebelum mengubah apa pun, buka issue berjudul `break-glass: <alasan>` yang menyebut waktu, alasan, dan persis pengaturan mana yang akan diubah, lalu simpan keluaran `gh api repos/ahliweb/omes-web/branches/main/protection` ke issue itu. Keluaran itu adalah bukti apa yang harus dipulihkan.
+4. **Ubah seminimal mungkin, selama sesingkat mungkin.** Turunkan hanya satu pengaturan yang menghalangi (biasanya `required_approving_review_count`, atau `enforce_admins` untuk check wajib yang merah). Jangan pernah mengaktifkan squash atau rebase, jangan menyalakan linear history, dan jangan menyentuh force-push atau penghapusan.
+5. **Masukkan perbaikannya** sebagai PR dengan merge commit, menautkan issue.
+6. **Pulihkan segera,** dari keluaran yang disimpan, lalu jalankan `bun run audit:repo-settings` dan tempel `OK — no violations.` ke issue. Break-glass belum selesai sebelum audit itu hijau.
+7. **Tutup issue dengan catatan singkat** mengapa jalur normal tidak berhasil, dan apa yang akan membuatnya berhasil lain kali.
+
+### Memulihkan ancestry subtree
+
+Bila PR sinkronisasi subtree pernah di-squash atau di-rebase — `audit:subtree` gagal dengan "not an ancestor of HEAD" atau "ancestry broken", atau `git subtree pull` berikutnya berbenturan terhadap riwayat yang tidak bisa disejajarkan git — perbaiki sebelum sinkronisasi apa pun berikutnya:
+
+1. **Berhenti menyinkronkan.** Jangan menutupinya dengan merge manual; menumpuk sinkronisasi di atas dasar yang rusak mengubur masalahnya.
+2. **Revert PR yang di-squash** di sebuah branch (`git revert <commit squash>`) dan merge revert itu sebagai PR biasa dengan merge commit. Pohon `apps/cms` kembali ke sinkronisasi sebelumnya.
+3. **Pastikan ancestry** kembali: `git fetch awcms main`, `git merge-base HEAD awcms/main` adalah commit sinkronisasi sebelum squash, dan `ops/awcms-subtree.json` menamainya. Bila catatan sempat dimajukan oleh PR yang di-squash, revert memulihkannya.
+4. **Ulangi sinkronisasi** dari dasar yang dipulihkan: `git subtree pull --prefix=apps/cms awcms main` di sebuah branch, perbarui `ops/awcms-subtree.json` ke commit upstream baru di PR yang sama, dan merge dengan **merge commit**.
+5. **Jalankan ulang `bun run audit:subtree --require-remote`** dan `bun run audit:repo-settings`. Bila ternyata merge squash atau rebase sempat diaktifkan kembali, perbaiki pengaturan itu lebih dulu — itulah cara hal ini terjadi.
+6. **Bila merge base sudah hilang** (pull tidak menemukan leluhur bersama): jalankan merge ancestry satu kali seperti dijelaskan di "Penyematan subtree" pada [`AGENTS.md`](../AGENTS.md#the-subtree-embed) — `git merge -s ours --allow-unrelated-histories <commit awcms yang cocok dengan apps/cms>`, setelah memastikan pohonnya cocok — lalu lanjutkan dari langkah 4.
+
+Jangan pernah force-push `main` untuk memperbaiki ini; proteksi menolaknya, dan perbaikannya selalu perubahan maju.
 
 ## Changeset buatan-sendiri, bukan `@changesets/cli`
 
@@ -57,7 +112,7 @@ Mendorong (push) tag itulah yang benar-benar mempublikasikannya (issue #181). [`
 
 **`check`** (`name: Check`, `timeout-minutes: 15`) berjalan pada setiap push ke `main`, setiap pull request, dan dispatch manual, tidak butuh build, tidak butuh `apps/cms` hidup, dan tidak butuh basis data. Sejak increment 6 (issue #137, [ADR-0018 D7](adr/0018-awcms-one-is-a-template-with-build-profiles-and-an-idempotent-init.id.md)), ia adalah **matriks 3-leg** (`strategy.matrix.profile: [toko, berita, landing]`, `fail-fast: false`) — GitHub menampilkan tiap leg sebagai `Check (toko)`, `Check (berita)`, `Check (landing)`. Setiap leg menjalankan `bun run check:lockfile`, `bun install --frozen-lockfile`, lalu `SITE_PROFILE=<leg> bun run check` (type-check storefront yang mencakup `src/profil/**` tanpa memandang group mana yang aktif) dan `cd apps/storefront && SITE_PROFILE=<leg> bun test tests/profil-build-smoke.test.ts tests/profil-routes.test.ts` — build milik leg itu sendiri terhadap stub CMS, membuktikan group halaman yang dikecualikan sungguh-sungguh absen dari `dist/` dan sitemap. `bun test` root, `audit:dokumen`, `audit:translation`, `audit:graf`, `audit:rilis`, dan `bun audit --audit-level=low` tidak bergantung pada profil, jadi ia berjalan **sekali saja, di leg `toko`** (`if: matrix.profile == 'toko'`), tanpa `SITE_PROFILE` diatur — di langkah itu, `profil-build-smoke` sendiri membangun ketiga profil, jadi leg `toko` sendiri sudah membuktikan seluruh matriks. Tidak ada apa pun di job ini yang membangun image container atau men-deploy apa pun.
 
-**`check-cms`** (`name: check-cms`, `needs: check`, `timeout-minutes: 20`) berjalan terhadap container layanan `postgres:18.4` nyata (`POSTGRES_USER=awcms`, `POSTGRES_DB=awcms`, port 5432, health-checked dengan `pg_isready`):
+**`check-cms`** (`name: check-cms`, `needs: check`, `timeout-minutes: 20`) berjalan terhadap container layanan `postgres:18.6` nyata (`POSTGRES_USER=awcms`, `POSTGRES_DB=awcms`, port 5432, health-checked dengan `pg_isready`):
 
 1. `bun install --frozen-lockfile` di root.
 2. `cd apps/cms && DATABASE_URL="" bun run check` — rantai penuh ~53 langkah (lint, docs/i18n, setiap gate registry/konsistensi, typecheck, `bun test` dengan setiap suite ber-gate-DB skip bersih, `bun run build`).
@@ -84,20 +139,39 @@ Dua detail menjaga rantai gate workflow ini sendiri tidak gagal terhadap dirinya
 
 **Ketiga leg-nya menjadi status check wajib pada issue #215 (24 September 2026)**, mengikuti pola promosi yang sama yang dilalui `check-cms` dan `template-init-smoke`: dipromosikan hanya setelah rekam jejak jalan pasca-perkenalan menunjukkan tidak ada kegagalan e2e. Sampel yang ditinjau adalah setidaknya tujuh run hijau berturut-turut setelah issue #183 memperkenalkan workflow itu (#197, #202, #203, #204, #207, #208, #209), dan pemeriksaan lebih luas atas `gh run list --workflow e2e.yml` pada saat promosi tidak menemukan run tambahan di luar sampel itu dalam status apa pun selain sukses (atau masih berjalan). Context persisnya diverifikasi terhadap check PR sungguhan (`gh pr checks`/`gh api .../check-runs`) alih-alih disimpulkan dari berkas workflow, karena GitHub menurunkan context yang ditampilkan job matriks dari `jobs.<id>.name`, bukan dari kunci job.
 
-## CI: workflow kelima, kini wajib — `codeql`
+## CI: the `keamanan` workflow
 
-`.github/workflows/codeql.yml` (issue #184, bagian dari epic #179) menjalankan analisis CodeQL milik GitHub atas source JavaScript/TypeScript milik workspace ini sendiri, pada setiap push ke `main`, setiap pull request, jadwal mingguan, dan dispatch manual. `build-mode: none` (ekstraksi source tanpa-build milik CodeQL) menjaga job ini tetap Bun-only — tidak ada `astro build`, tidak ada `apps/cms` hidup, tidak ada kode aplikasi yang pernah dijalankan — dan CodeQL tidak menyediakan ekstraktor Astro, sehingga setiap berkas `.astro` di mana pun dalam workspace berada di luar pemindaian ini terlepas dari `paths-ignore` milik `.github/codeql/codeql-config.yml` sendiri. `apps/cms/**` SOURCE tetap dalam cakupan: itulah kode yang sungguhan berjalan di deployment ini (lihat "Lima permukaan" di [`SECURITY.md`](../SECURITY.md)), meski pohon itu adalah `ahliweb/awcms` upstream yang di-embed lewat subtree (lihat "The subtree embed" di [`AGENTS.md`](../AGENTS.md#the-subtree-embed)); hanya output generated/vendored milik pohon itu yang dikecualikan, dengan syarat sama seperti output setara milik repositori ini sendiri. Query suite-nya adalah `security-extended`, bukan `security-extended,security-and-quality` milik `ahliweb/awcms` upstream sendiri — dipertahankan sengaja lebih sempit, disiplin yang sama dengan yang diterapkan "The gates" di atas untuk menahan `audit:graf`/`check-cms` sampai ada kapasitas untuk menindaklanjutinya.
+`.github/workflows/keamanan.yml` (standar lintas-portofolio internal, DL-098) menggantikan workflow CodeQL (issue #184, dicabut). Alasannya lisensi, bukan temuan: ketentuan CodeQL GitHub tidak mengizinkan pemakaian pada kode non-open-source atau di CI tanpa lisensi GitHub Advanced Security, dan pemilik memilih satu jalur keamanan untuk semua repo, termasuk repo publik. Tidak ada sisa CodeQL: tidak ada langkah `github/codeql-action`, tidak ada konfigurasi `.github/codeql/`, tidak ada jadwal mingguan CodeQL.
 
-Temuan mendarat di tab Security → Code scanning milik repositori ini sendiri, terpisah dari pemindaian `ahliweb/awcms` sendiri atas pohon yang sama. Sebuah temuan di bawah `apps/cms/**` ditriase menurut [`SECURITY.md`](../SECURITY.md): diperbaiki di sini hanya jika termasuk salah satu divergensi lokal terdokumentasi milik AGENTS.md atau modul `commerce` milik repositori ini sendiri, selain itu dilaporkan ke (dan diperbaiki di) `ahliweb/awcms` lalu ditarik masuk lewat sinkronisasi subtree biasa. Lihat bagian "Triase CodeQL" di [`SECURITY.md`](../SECURITY.md) untuk catatan triase repositori ini sendiri (issue #206) — alert mana yang di-dismiss dan alasannya, serta dua aturan baku (hash SHA-256 atas token acak berentropi tinggi bukan hash password; PKCE S256 adalah RFC 7636 §4.2) yang tidak boleh dipersoalkan ulang oleh alert serupa di masa depan.
+Job tunggalnya, `keamanan / sast-rahasia-dependensi`, berjalan di runner GitHub-hosted, dengan `permissions: contents: read`, action dipin ke SHA commit, tanpa filter `paths` (check wajib yang tidak pernah dilaporkan menahan merge selamanya), dan tanpa unggah SARIF (tidak ada yang sampai ke tab Code scanning):
 
-**Dipromosikan menjadi status check wajib pada issue #214 (24 September 2026)**, mengikuti pola probasi-lalu-promosi yang sama yang dilalui `check-cms`, `template-init-smoke`, dan `e2e`: workflow ini berjalan di setiap push dan PR sejak issue #184 tanpa gate status check wajib, sementara issue #206 membangun proses triase sungguhan dan mencatat alasan setiap dismissal, dan dua temuan `js/clear-text-logging` yang bisa ditindaklanjuti diperbaiki dalam kode oleh #205/#208. Riwayat PR pasca-perkenalan yang ditinjau (#194, #196, #197, #200–#204, #207–#209) menunjukkan setidaknya 11 run sukses tanpa kegagalan workflow yang teramati.
+1. **gitleaks** (versi dipin, checksum diverifikasi, `--redact`) hanya atas rentang commit: `base..head` untuk PR, rentang yang di-push untuk push. Seluruh riwayat dipindai sekali, di luar workflow, saat adopsi; hasilnya sengaja tidak ditulis di mana pun di repo publik ini.
+2. **OpenGrep** SAST (`v2.1.0`, binary dipin dengan SHA256) lewat `tools/ci/sast/opengrep-scan.ts`, dengan salinan `opengrep/opengrep-rules` (212 aturan: semua `.yaml`/`.yml` aturan di `javascript/` dan `typescript/` (203) serta `yaml/github-actions/` (9), tanpa fixture `*.test.yaml`, plus `LICENSE`-nya, tercatat di `tools/ci/sast/rules/SUMBER.md`) dan aturan milik repo di `tools/ci/sast/rules/lokal/`. Aturan Semgrep Registry tidak dipakai. Kode keluar `1` hanya untuk temuan `ERROR` yang fingerprint-nya tidak ada di `tools/ci/sast/baseline.json`; `WARNING` dan `INFO` hanya dilaporkan; `2` adalah kegagalan alat dan gagal tertutup. Dikecualikan dari pemindaian, selain bawaan skrip (keluaran dependensi, build, graf, dan laporan): `apps/cms/data` (dataset tersalin) dan katalog i18n hasil generate.
+3. **Audit dependensi** tidak diulang: `bun audit --audit-level=low` berjalan di `ci.yml` ("Dependency audit"). Job memasang Bun (`1.4.4`, sama dengan `packageManager`) hanya untuk menjalankan pemindai.
 
-**Context wajibnya adalah `Analyze (javascript-typescript)`, bukan check `CodeQL` yang bersebelahan — diverifikasi, bukan disimpulkan, dari check-runs PR sungguhan** (`gh pr checks <n>` dan `gh api repos/ahliweb/awcms-one/commits/<sha>/check-runs`, dibaca terhadap commit *head* PR, karena merge commit hanya membawa check di sisi Actions). GitHub memasang dua check terpisah pada commit yang sama untuk workflow ini:
+**Baseline hanya boleh menyusut.** Ia dibuat sekali saat adopsi dari temuan sebuah run GitHub-hosted (tiap entri berisi aturan, path, dan fingerprint baris temuan, sehingga tahan pergeseran baris) dan setiap entri punya alasan. Skrip tidak pernah menambah entri; menambah entri adalah edit tangan yang ditinjau dan beralasan, dan `bun tools/ci/sast/opengrep-scan.ts baseline --rapikan` membuang entri yang sudah tidak cocok. Baseline adalah daftar untuk triase, bukan persetujuan: temuan di dalamnya tidak dinilai aman.
 
-- **`Analyze (javascript-typescript)`** — app `GitHub Actions` (`app_id` 15368), status job workflow itu sendiri. Ini adalah job yang dinamai di `jobs.analyze.name` milik `codeql.yml`, dan ia melaporkan `failure` setiap kali job itu sendiri error — langkah `Initialize CodeQL` yang rusak, kegagalan ekstraksi, kegagalan action, timeout — terlepas dari apakah SARIF pernah dihasilkan atau diunggah.
-- **`CodeQL`** — app `GitHub Advanced Security` (`app_id` 57789), check **hasil** code-scanning. GitHub membuat/memperbarui check ini hanya setelah unggahan SARIF berhasil, dari data alert dalam unggahan itu; ia tidak mengatakan apa pun tentang apakah run analisis itu sendiri selesai.
+**Triase temuan di bawah `apps/cms/**`** mengikuti "Triase SAST" milik `SECURITY.md`: pohon itu adalah sumber upstream yang dibawa lewat subtree, sehingga dilaporkan ke upstream, bukan ditambal dengan cara yang membuat `git subtree pull` berikutnya konflik, kecuali masuk divergensi lokal terdokumentasi di AGENTS.md atau modul `commerce` milik repo ini.
 
-Kebijakan failure/triase milik issue itu sendiri mensyaratkan sebuah check CodeQL wajib "gagal tertutup untuk kegagalan workflow/analyzer" — temuan itu sendiri tetap memakai semantik severity/triase code-scanning biasa milik GitHub, bukan gate merge. `Analyze (javascript-typescript)` adalah yang benar-benar melakukan ini: ia terikat langsung ke status keluar job workflow itu sendiri, sehingga crash analyzer atau kesalahan konfigurasi melaporkan `failure` (atau tidak pernah selesai, yang juga memblokir check wajib) alih-alih diam-diam tidak meninggalkan check hasil code-scanning sama sekali untuk dievaluasi aturan wajib. `CodeQL`, karena hilir dari unggahan SARIF yang berhasil, tidak bisa membedakan "analisis berjalan bersih" dari "analisis tidak pernah cukup jauh untuk menghasilkan SARIF sama sekali" dalam kasus yang justru penting untuk sebuah gate merge. `Analyze (javascript-typescript)` karena itu ditambahkan ke status check wajib `main`, secara aditif, di samping sebelas context yang sudah dibangun issue #215 (lihat "Branch protection pada `main`" di atas).
+**Cakupan yang dimiliki CodeQL tetapi tidak oleh ini.** Analisis CodeQL atas berkas workflow digantikan sembilan aturan `yaml/github-actions` berbasis pencocokan pola, yang kedalamannya tidak setara analisis aliran data CodeQL. Aturan OpenGrep berbasis pola dan tidak melakukan analisis aliran data seluruh-program seperti CodeQL, sehingga jalur taint yang melintasi fungsi atau berkas bisa tidak terlaporkan; berkas `.astro` sudah di luar CodeQL dan tetap di luar. Tidak ada riwayat alert atau tab Code scanning yang dipertahankan.
+
+**Tindakan pemilik, tidak dikerjakan oleh perubahan ini:** cabut context `Analyze (javascript-typescript)` dari branch protection `main`, dan putuskan apakah `keamanan / sast-rahasia-dependensi` menjadi context wajib (`gh api repos/ahliweb/awcms-one/branches/main/protection` menampilkan daftar saat ini). Merge perubahan ini menghentikan CodeQL; sampai pemilik mencabut context lama, sebuah PR menunggu check yang tidak lagi dilaporkan workflow mana pun.
+
+<a id="bumping-the-omes-release-the-landing-page-presents"></a>
+
+## Mengganti rilis OMES yang ditampilkan halaman landing
+
+Beranda profil `landing` menyebut sebuah rilis OMES, tautan catatan rilis, tautan panduan instalasi, dan perintah instalasi. Keempatnya berasal dari SATU berkas, `apps/storefront/src/config/omes-rilis.json` (dibaca lewat `apps/storefront/src/config/omes-rilis.ts`, yang memvalidasinya dan menggagalkan build bila berkas rusak atau tidak konsisten); tidak ada komponen yang meng-hardcode versi (issue #16). Berkas itu mencatat tag, objek tag teranotasi, commit, tanggal terbit, blob sha git dan sha256 installer, serta bagaimana/kapan diverifikasi. Manifes kompatibilitas tingkat root dapat merujuk berkas ini lewat path; jaga nama kolomnya tetap stabil.
+
+**Perintah instalasi memin `--ref <tag>`, dengan sengaja.** Pada `v0.6.0`, `install/bootstrap.sh` OMES masih menetapkan `OMES_DEFAULT_STABLE_TAG="v0.4.0"`, sehingga `curl …/v0.6.0/install/bootstrap.sh | bash` akan memasang `v0.4.0`. Kanal stabil bawaan menerima `--ref <tag>`, jadi halaman menampilkan `curl -fsSL <URL raw pada tag> | bash -s -- --ref <tag>`. README `v0.6.0` OMES sendiri masih menampilkan perintah lama: ketidaksesuaian di hulu yang dicatat di sini, bukan disalin. Bila rilis OMES berikutnya memperbaiki tag bawaannya, `--ref` tetap tidak berbahaya; hapus hanya secara sengaja, bersama aturan `installCommand` di `omes-rilis.ts` dan tesnya.
+
+Untuk pindah ke rilis OMES baru:
+
+1. Ubah `omes-rilis.json`: `tag`, `tagObjectSha`, `commitSha`, `publishedAt`, ketiga URL, `installer.rawUrl`/`gitBlobSha`/`sha256`, `installCommand`, dan `verification`. Hanya `vX.Y.Z` yang sudah terbit dan bukan prarilis yang diterima.
+2. Jalankan `bun run verify:omes-release`. Ia bertanya ke REST API GitHub (rilis terbit dan bukan prarilis, objek tag, commit yang ditunjuk, blob sha `install/bootstrap.sh` pada commit itu) dan tidak pernah mengunduh atau menjalankan installer; hitung `sha256` sendiri dari berkas raw satu kali. Kode keluar `0` terverifikasi, `1` berkas berbeda dari GitHub, `2` GitHub tidak dapat ditanya (gagal tertutup — ulangi atau setel `GITHUB_TOKEN`), `3` berkas tidak terbaca.
+3. Jalankan `cd apps/storefront && SITE_PROFILE=landing bun test tests/omes-rilis.test.ts` lalu buka PR beserta changeset.
+
+`.github/workflows/omes-release-verify.yml` mengulang langkah 2 pada pull request yang menyentuh berkas, alat, atau workflow itu, setiap pekan, dan sesuai permintaan. Workflow ini **bukan** status check wajib: ia butuh jaringan dan batas laju api.github.com, dan check wajib yang bisa gagal karena sebab di luar repositori ini akan menghambat merge yang tak terkait. Anggap run terjadwal yang merah sebagai "rilis yang dipin tak lagi cocok dengan GitHub — periksa".
 
 ## Pembaruan dependensi
 
@@ -126,4 +200,4 @@ Mengaktifkan kembali blok `bun` tinggal mengembalikan sebuah blok `package-ecosy
 
 ## Belum ditegakkan hari ini
 
-Jumlah review wajib atau syarat code-owner — branch protection di sini menamai status check wajib dan tidak ada apa pun soal reviewer. Langkah CI yang membangun atau mempublikasikan image container, atau men-deploy ke mana pun — lihat [`docs/deployment.md`](deployment.id.md) untuk apa arti "men-deploy repositori ini" hari ini. (Pembatasan strategi-merge untuk PR yang menyentuh `apps/cms`, sebelumnya tercantum di sini sebagai honour-system saja, kini ditegakkan secara mekanis di seluruh repositori — lihat "Branch protection pada `main`" di atas — issue #149.)
+Syarat review code-owner (`require_code_owner_reviews` mati; hanya `apps/cms/.github/CODEOWNERS` yang ada, dan itu milik upstream). Langkah CI yang membangun atau mempublikasikan image container, atau men-deploy ke mana pun — lihat [`docs/deployment.md`](deployment.id.md) untuk apa arti "men-deploy repositori ini" hari ini. (Pembatasan strategi-merge untuk PR yang menyentuh `apps/cms`, sebelumnya tercantum di sini sebagai honour-system saja, kini ditegakkan secara mekanis di seluruh repositori — lihat "Branch protection pada `main`" di atas — issue #149.)

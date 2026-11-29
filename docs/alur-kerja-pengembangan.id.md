@@ -102,6 +102,22 @@ Job tunggalnya, `keamanan / sast-rahasia-dependensi`, berjalan di runner GitHub-
 
 **Tindakan pemilik, tidak dikerjakan oleh perubahan ini:** cabut context `Analyze (javascript-typescript)` dari branch protection `main`, dan putuskan apakah `keamanan / sast-rahasia-dependensi` menjadi context wajib (`gh api repos/ahliweb/awcms-one/branches/main/protection` menampilkan daftar saat ini). Merge perubahan ini menghentikan CodeQL; sampai pemilik mencabut context lama, sebuah PR menunggu check yang tidak lagi dilaporkan workflow mana pun.
 
+<a id="bumping-the-omes-release-the-landing-page-presents"></a>
+
+## Mengganti rilis OMES yang ditampilkan halaman landing
+
+Beranda profil `landing` menyebut sebuah rilis OMES, tautan catatan rilis, tautan panduan instalasi, dan perintah instalasi. Keempatnya berasal dari SATU berkas, `apps/storefront/src/config/omes-rilis.json` (dibaca lewat `apps/storefront/src/config/omes-rilis.ts`, yang memvalidasinya dan menggagalkan build bila berkas rusak atau tidak konsisten); tidak ada komponen yang meng-hardcode versi (issue #16). Berkas itu mencatat tag, objek tag teranotasi, commit, tanggal terbit, blob sha git dan sha256 installer, serta bagaimana/kapan diverifikasi. Manifes kompatibilitas tingkat root dapat merujuk berkas ini lewat path; jaga nama kolomnya tetap stabil.
+
+**Perintah instalasi memin `--ref <tag>`, dengan sengaja.** Pada `v0.6.0`, `install/bootstrap.sh` OMES masih menetapkan `OMES_DEFAULT_STABLE_TAG="v0.4.0"`, sehingga `curl …/v0.6.0/install/bootstrap.sh | bash` akan memasang `v0.4.0`. Kanal stabil bawaan menerima `--ref <tag>`, jadi halaman menampilkan `curl -fsSL <URL raw pada tag> | bash -s -- --ref <tag>`. README `v0.6.0` OMES sendiri masih menampilkan perintah lama: ketidaksesuaian di hulu yang dicatat di sini, bukan disalin. Bila rilis OMES berikutnya memperbaiki tag bawaannya, `--ref` tetap tidak berbahaya; hapus hanya secara sengaja, bersama aturan `installCommand` di `omes-rilis.ts` dan tesnya.
+
+Untuk pindah ke rilis OMES baru:
+
+1. Ubah `omes-rilis.json`: `tag`, `tagObjectSha`, `commitSha`, `publishedAt`, ketiga URL, `installer.rawUrl`/`gitBlobSha`/`sha256`, `installCommand`, dan `verification`. Hanya `vX.Y.Z` yang sudah terbit dan bukan prarilis yang diterima.
+2. Jalankan `bun run verify:omes-release`. Ia bertanya ke REST API GitHub (rilis terbit dan bukan prarilis, objek tag, commit yang ditunjuk, blob sha `install/bootstrap.sh` pada commit itu) dan tidak pernah mengunduh atau menjalankan installer; hitung `sha256` sendiri dari berkas raw satu kali. Kode keluar `0` terverifikasi, `1` berkas berbeda dari GitHub, `2` GitHub tidak dapat ditanya (gagal tertutup — ulangi atau setel `GITHUB_TOKEN`), `3` berkas tidak terbaca.
+3. Jalankan `cd apps/storefront && SITE_PROFILE=landing bun test tests/omes-rilis.test.ts` lalu buka PR beserta changeset.
+
+`.github/workflows/omes-release-verify.yml` mengulang langkah 2 pada pull request yang menyentuh berkas, alat, atau workflow itu, setiap pekan, dan sesuai permintaan. Workflow ini **bukan** status check wajib: ia butuh jaringan dan batas laju api.github.com, dan check wajib yang bisa gagal karena sebab di luar repositori ini akan menghambat merge yang tak terkait. Anggap run terjadwal yang merah sebagai "rilis yang dipin tak lagi cocok dengan GitHub — periksa".
+
 ## Pembaruan dependensi
 
 `.github/dependabot.yml` (issue #180) membuka pull request pembaruan versi — terpisah dari pembaruan *keamanan* Dependabot, yang sudah aktif sebelumnya (lihat "Branch protection pada `main`" di atas) dan mencakup ekosistem apa pun terlepas dari berkas ini. Satu blok `updates` hari ini:

@@ -75,6 +75,21 @@ export const JOB_WORK_CLASS_REGISTRY: Readonly<
     rationale:
       'Scheduled expiry sweep (identity-access:delegated-access:expiry, ADR-0090) — the same tolerant-of-delay profile as identity-access:business-scope:expiry, and for the same reason: the authorization decision is already made at the chokepoint, so a late pass costs bookkeeping and never access. Both its sweep and its --dry-run count pass workClass: "maintenance" explicitly.'
   },
+  "scripts/booking-holds-expire.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled hold-expiry sweep (booking:holds:expire, Issue #939, ADR-0131), every minute — housekeeping, not the gate: the allocator reclaims an elapsed hold on the units it claims, so a late pass costs stale `held` rows and never a double booking. The sweep runs through the narrow SECURITY DEFINER function awcms_booking_expire_due_holds (sql/200) and both its pass and its --dry-run count pass workClass: "maintenance" explicitly.'
+  },
+  "scripts/booking-reminders-dispatch.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled reminder/confirmation dispatcher (booking:reminders:dispatch, Issue #943, ADR-0131/ADR-0133), every minute — database-only: each tenant pass reads through three narrow SECURITY DEFINER functions (sql/285), settles intents (sql/284) and writes the delivery module\'s queue row through its port (one INSERT; the provider is called by whatsapp:dispatch, another process). A late pass delays a notice by a minute and never touches a booking. Both its pass and its --dry-run count pass workClass: "maintenance" explicitly.'
+  },
+  "scripts/crm-follow-up-dispatch.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled follow-up dispatcher (crm-follow-up:dispatch, Issue #1165, ADR-0159), every minute — database-only: each tenant pass escalates overdue tasks and settles due staff notices (sql/369), handing a notice to the e-mail outbox through the workflow_notification port (one row; the provider is called by email:dispatch, another process). A late pass delays a staff reminder by a minute and never touches a lead. Both its pass and its --dry-run count pass workClass: "maintenance" explicitly.'
+  },
   "scripts/form-draft-purge.ts": {
     workClass: "maintenance",
     rationale:
@@ -100,6 +115,11 @@ export const JOB_WORK_CLASS_REGISTRY: Readonly<
     rationale:
       "Outbox dispatcher (email:dispatch), recommended every 1-2 minutes — matches sync/object dispatch's own background_sync classification."
   },
+  "scripts/push-auth-secret-backfill.ts": {
+    workClass: "maintenance",
+    rationale:
+      'One-time, re-runnable backfill (push:auth-secret:backfill, Issue #1089; its --rekey mode push:auth-secret:rekey, Issue #1098, re-encrypts rows onto the active key) that encrypts legacy plaintext push auth secrets; batched, tolerant of delay, and every withTenantOrThrow call inside push-auth-secret-backfill.ts passes workClass: "maintenance" explicitly.'
+  },
   "scripts/push-dispatch.ts": {
     workClass: "background_sync",
     rationale:
@@ -109,6 +129,40 @@ export const JOB_WORK_CLASS_REGISTRY: Readonly<
     workClass: "maintenance",
     rationale:
       'Scheduled retention purge (push:queue:purge, ADR-0074) — same tolerant-of-delay profile as form-draft-purge; purgePushQueue passes workClass: "maintenance" explicitly.'
+  },
+  "scripts/whatsapp-dispatch.ts": {
+    workClass: "background_sync",
+    rationale:
+      'Outbox dispatcher (whatsapp:dispatch, ADR-0133), recommended every 1-2 minutes — the same profile as push/email dispatch, and every withTenantOrThrow call inside whatsapp-dispatch.ts already passes workClass: "background_sync" explicitly.'
+  },
+  "scripts/whatsapp-meta-preflight.ts": {
+    workClass: "background_sync",
+    rationale:
+      'Read-only operator preflight (whatsapp:meta:preflight, Issue #1298 L5) run once before the Meta path is enabled, as awcms_worker with three SELECTs per tenant; the same profile as whatsapp:dispatch, whose verdict it predicts, and its withTenantOrThrow call passes workClass: "background_sync" explicitly.'
+  },
+  // `scripts/social-publishing-dispatch.ts` is NOT listed since Issue #1146: it
+  // opens no worker/setup connection (it runs only as its own role through
+  // `social-publishing-dispatch-client.ts`), and every transaction inside
+  // social-publish-dispatch.ts still passes workClass: "background_sync".
+  "scripts/social-publishing-retention-purge.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled retention purge (social-publishing:retention:purge, ADR-0157, Issue #1145) — same tolerant-of-delay profile as whatsapp:queue:purge; purgeSocialPublishing passes workClass: "maintenance" explicitly.'
+  },
+  "scripts/whatsapp-queue-purge.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled retention purge (whatsapp:queue:purge, ADR-0133) — same tolerant-of-delay profile as push:queue:purge; purgeWhatsappQueue passes workClass: "maintenance" explicitly.'
+  },
+  "scripts/telegram-dispatch.ts": {
+    workClass: "background_sync",
+    rationale:
+      'Outbox dispatcher (telegram:dispatch, ADR-0140), recommended every minute — the same profile as push/email/whatsapp dispatch, and every withTenantOrThrow call inside telegram-dispatch.ts already passes workClass: "background_sync" explicitly.'
+  },
+  "scripts/telegram-queue-purge.ts": {
+    workClass: "maintenance",
+    rationale:
+      'Scheduled retention purge and expiry/erasure backstop (telegram:queue:purge, ADR-0140) — same tolerant-of-delay profile as whatsapp:queue:purge; purgeTelegramQueue passes workClass: "maintenance" explicitly.'
   },
   "scripts/email-queue-purge.ts": {
     workClass: "maintenance",

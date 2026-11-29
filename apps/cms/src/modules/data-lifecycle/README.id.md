@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:b81432901f8d3bd70d081b837dcdc071e6fdc6246fae7d343f9b352ab1a79726 -->
+<!-- i18n-source-hash: sha256:5ad5e2c991f962eeed9130912054620e758c26c1033858369f06729ba5cf545b -->
 
 # Data Lifecycle
 
@@ -204,6 +204,22 @@ baris terakhir yang sama. Bila Anda menyentuh logika batas ini, jalankan ulang
 `tests/data-lifecycle-cursor-boundary.test.ts` dan test integrasi yang
 digerbangi DB.
 
+### Tipe kolom kursor: `timestamptz` (bawaan) dan `date` (hanya purge)
+
+Deskriptor boleh menyatakan `cursorColumnType: "date"` untuk agregat harian
+(`day` proyeksi pelaporan). Diikat sebagai `($N::timestamptz AT TIME ZONE 'UTC')::date`
+(`cursorBoundSql`, `domain/cursor-boundary.ts`), sehingga batas retensi adalah
+tanggal kalender UTC dari cutoff dan tidak bergeser mengikuti TimeZone sesi
+database; sebuah hari dipertahankan sampai benar-benar lebih tua dari hari
+cutoff (audit Isu #1276). Kursor `date` **hanya purge**: gerbang registry menolak
+`archive.archivable: true` bersamanya, dan engine melempar bila ada yang sampai
+ke sana, karena semua baris satu hari berbagi satu nilai kursor, dan kursor
+lanjut arsip tidak bisa melangkahi lebih dari satu `batchLimit` baris berbagi
+nilai (batas atas purge lalu menutupi baris yang tak pernah diarsip). Mencabut
+larangan ini perlu kursor komposit `(cursor, id)`. Risiko seri yang sama, jauh
+lebih jarang, ada pada kursor `timestamptz` (lihat header
+`application/archive-purge-job.ts`).
+
 ## Port archive netral-provider
 
 `domain/archive-port.ts` (antarmuka) +
@@ -214,6 +230,15 @@ manifest per artefak (`awcms_data_lifecycle_archive_manifests`).
 `external_object_storage` adalah nilai `archive.port` valid yang boleh
 dideklarasikan sebuah deskriptor (pengetikan kompatibel-ke-depan) tetapi belum
 punya adapter konkret.
+
+Arsip CSV bebas-formula (Issue #978, PS-18) lewat `src/lib/security/csv-formula.ts`
+bersama, dalam mode **reversible**-nya: sel yang diawali `=`, `+`, `-`, `@`, TAB,
+atau CR ditulis dengan satu tanda kutip tunggal di depan, sel yang sudah diawali
+`'` plus salah satunya juga diberi awalan, dan `ArchivePort.read()` membuang tepat
+satu kutip, sehingga prosedur restore di bawah mendapat byte aslinya kembali.
+Modul ini dengan sengaja TIDAK terikat batas data payroll
+(`src/modules/_shared/payroll-data-boundary.ts`): retensi dan legal hold harus
+menyebut setiap tabel payroll (PS-17).
 
 ### Prosedur restore (archive lokal/offline)
 
@@ -286,6 +311,40 @@ di sini.
 
 ## Keterbatasan yang diketahui
 
+- **Snapshot delegated yang tak bisa dibaca worker (Issue #1040, diselesaikan
+  oleh #1042).** Per tenant, `data-lifecycle:archive-purge` mencatat snapshot
+  backlog dry-run untuk setiap deskriptor `delegated`. 25 tabel inventori,
+  procurement, HR, dan booking sengaja TIDAK dapat dibaca `awcms_worker` (batas
+  payroll menjauhkan role worker dari data itu), sehingga snapshot tidak
+  men-`SELECT`-nya: ia memanggil fungsi `SECURITY DEFINER` hanya-hitung dari
+  `sql/303` (`awcms_{inventory,procurement,hr_workforce,booking}_lifecycle_eligible_count(p_table,
+p_tenant_id, p_cutoff)`) yang mengembalikan SATU integer, jumlah baris tenant
+  yang lebih tua dari cutoff. Held, purgeable, dan blocked diturunkan di
+  TypeScript dari angka itu dan catatan legal hold, sehingga kunci hold tidak
+  masuk ke SQL (semua deskriptor ini tidak dapat diarsipkan, jadi eligible sama
+  dengan purgeable). Pemetaannya adalah `DELEGATED_COUNT_FUNCTIONS` di
+  `domain/known-unreadable-delegated.ts`. Pengaman: `search_path` dipin ke
+  `public, pg_temp`; `EXECUTE` hanya untuk `awcms_worker`; satu role pemilik
+  NOLOGIN khusus per modul dengan `SELECT` tingkat kolom `(tenant_id, kolom
+cursor)` saja; RLS tidak diubah (pembatasan tenant bertumpu pada `app.current_tenant_id` milik pemanggil
+  ditambah `p_tenant_id`; ini tidak menambah kemampuan di luar iterasi per-tenant yang sudah
+  dilakukan worker dan bukan batas terhadap worker); SQL statis per tabel, tabel tak dikenal memunculkan `22023`.
+  Tidak ada relasi payroll yang terlibat. Snapshot direkam sebagai run
+  `completed` beserta hitungan.
+  Deskriptor yang gagal tetap diisolasi: dicatat di log
+  (`data_lifecycle.descriptor_failed`, hanya kunci deskriptor dan SQLSTATE,
+  tanpa data baris), direkam sebagai run `dry_run` dengan `status: failed` dan
+  `errorCount: 1`, lalu pass berlanjut, termasuk ke deskriptor generik. Isolasi
+  yang sama berlaku bagi deskriptor generik yang melempar error. Baseline
+  shrink-only `KNOWN_UNREADABLE_DELEGATED_TABLES` kini KOSONG; mekanismenya
+  dipertahankan untuk deskriptor mendatang yang tak boleh dibaca worker.
+  Kegagalan snapshot DIHARAPKAN hanya bila tabelnya ada di baseline DAN
+  SQLSTATE-nya `42501` (dihitung sebagai `knownUnreadableDelegated` dan tidak
+  membuat job `partial`); hal lain membuat job `partial` dan keluar non-nol.
+  `data-lifecycle:worker-grants:check` gagal untuk deskriptor delegated tak
+  terbaca yang tidak punya `SELECT` worker maupun fungsi hitung terpetakan yang
+  di-grant ke worker dengan cabang untuk tabelnya, dan untuk entri baseline
+  basi. Purge sebenarnya tidak terpengaruh (job milik modul pemiliknya).
 - **Eksekusi lintas-tenant/ber-scope global**: deskriptor `scope: "global"`
   diterima oleh validator registry (pengetikan kompatibel-ke-depan) tetapi
   perencana dry-run dan engine archive/purge hanya mengimplementasikan jalur

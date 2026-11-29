@@ -23,7 +23,6 @@ import {
   fetchActiveEmailTemplateByKey,
   seedDefaultEmailTemplates
 } from "../../email/application/email-template-directory";
-import { registerDerivedEmailTemplateCategory } from "../../email/domain/email-template-categories";
 import type { DefaultEmailTemplate } from "../../email/domain/email-default-templates";
 import {
   decodeKeysetCursor,
@@ -31,6 +30,10 @@ import {
   utcMicrosecondTextSql,
   type KeysetCursor
 } from "../../_shared/keyset-pagination";
+import {
+  CONVERSATION_REPLY_TEMPLATE_KEY,
+  CONVERSATION_REPLY_TEMPLATE_VARIABLES
+} from "../domain/commerce-email-categories";
 
 const AUDIT_MODULE_KEY = "commerce";
 const AUDIT_RESOURCE_TYPE = "conversation";
@@ -44,21 +47,12 @@ export const CONVERSATION_LIST_MAX_LIMIT = 50;
 // already established for this module.
 // ---------------------------------------------------------------------------
 
-export const CONVERSATION_REPLY_TEMPLATE_KEY =
-  "derived.commerce_conversation_reply";
-
-/** The only variables the template may interpolate — `email-template-render.ts` silently drops anything else. */
-export const CONVERSATION_REPLY_TEMPLATE_VARIABLES = [
-  "name",
-  "subject",
-  "storeName",
-  "link"
-] as const;
-
-registerDerivedEmailTemplateCategory(
+// Declared on the module descriptor (`emailTemplateCategories`, ADR-0164), not
+// registered here.
+export {
   CONVERSATION_REPLY_TEMPLATE_KEY,
   CONVERSATION_REPLY_TEMPLATE_VARIABLES
-);
+};
 
 export const CONVERSATION_REPLY_DEFAULT_TEMPLATE = {
   name: "Conversation reply",

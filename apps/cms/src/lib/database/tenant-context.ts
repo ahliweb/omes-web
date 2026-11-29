@@ -1,6 +1,7 @@
 import { fail, jsonResponse } from "../../modules/_shared/api-response";
 import { IdempotencyRaceLostError } from "../../modules/_shared/idempotency";
 import { log } from "../logging/logger";
+import { isPgBouncerMode, resolveStatementTimeoutMs } from "./client";
 import { getDatabaseCircuitBreaker } from "./circuit-breaker";
 import {
   acquireWorkClassSlot,
@@ -37,14 +38,18 @@ const WORK_CLASS_BUSY_RETRY_AFTER_SECONDS = 2;
  * - `22` — data exception (22P02 invalid_text_representation, 22003
  *   numeric_value_out_of_range, 22007 invalid_datetime_format, ...) — e.g. a
  *   non-UUID-shaped string compared/cast against a `uuid` column.
+ * - `54` — program limit exceeded (54000, e.g. "index row size exceeds btree
+ *   maximum" from an oversized caller-supplied value) — a property of the
+ *   input, not of database health. `Idempotency-Key` is also bounded at the
+ *   middleware; this is the defence in depth for any other unbounded value.
  * - `23` — integrity constraint violation (23503 foreign_key_violation,
  *   23505 unique_violation, 23514 check_violation, ...) — e.g. a
  *   caller-supplied reference doesn't exist, or a concurrent request won a
  *   uniqueness race.
  * Every other class (08 connection exception, 53 insufficient resources, 57
  * operator intervention, ...) still trips the breaker exactly as before —
- * only these two classes are excluded. */
-const POSTGRES_CLIENT_INPUT_ERROR_CLASSES = ["22", "23"];
+ * only these three classes are excluded. */
+const POSTGRES_CLIENT_INPUT_ERROR_CLASSES = ["22", "23", "54"];
 
 function isPostgresClientInputError(error: unknown): boolean {
   if (!(error instanceof Bun.SQL.PostgresError)) {
@@ -156,7 +161,12 @@ async function runTenantWork<T>(
       cause: { kind: "busy", message, retryAfterSeconds }
     }) satisfies TenantWorkOutcome<T>;
 
-  if (!breaker.canAttempt(now)) {
+  // Issue #1409: reserves the single half-open probe (per process). Every
+  // path below that ends WITHOUT a breaker verdict must hand it back, or the
+  // breaker would hold half_open until the probe timeout expires.
+  const permit = breaker.tryAcquire(now);
+
+  if (!permit) {
     return busy(
       "Database circuit breaker is open.",
       CIRCUIT_OPEN_RETRY_AFTER_SECONDS
@@ -168,6 +178,8 @@ async function runTenantWork<T>(
   try {
     slot = await acquireWorkClassSlot(workClass, queueTimeoutMs);
   } catch (error) {
+    permit.release();
+
     if (error instanceof WorkClassQueueFullError) {
       // Issue #743 — rejected immediately (queue was already at its bounded
       // cap), never actually waited. Distinct log event from the
@@ -206,6 +218,15 @@ async function runTenantWork<T>(
   try {
     const result = await sql.begin(async (tx) => {
       await tx.unsafe(`SET LOCAL app.current_tenant_id = '${safeTenantId}'`);
+
+      if (isPgBouncerMode()) {
+        // Not a connection startup parameter behind PgBouncer (see
+        // `buildClient`), so scope it to this transaction instead. A plain
+        // integer, never operator text.
+        await tx.unsafe(
+          `SET LOCAL statement_timeout = ${resolveStatementTimeoutMs()}`
+        );
+      }
 
       return fn(tx);
     });
@@ -256,6 +277,9 @@ async function runTenantWork<T>(
 
     throw error;
   } finally {
+    // No-op once recordSuccess/recordFailure resolved the probe; frees it for
+    // the no-verdict exits (idempotency race, client-input error).
+    permit.release();
     slot.release();
   }
 }

@@ -110,6 +110,31 @@ export const DEFAULT_MODULE_TYPE: Readonly<Record<string, string>> = {
   // Issue #598 — a subscriber list is audience engagement, not content: it is
   // about who is reached, not about what is published.
   newsletter: "engagement",
+  // ADR-0155 (Issue #1153). Audience engagement: it captures what a visitor
+  // submits on a website. Placed even though the module declares NO navigation
+  // yet (the operator screen is a follow-up): this map must cover every
+  // registered module so its first screen lands in `engagement`.
+  website_engagement: "engagement",
+  // ADR-0157 (Issue #1145). Audience engagement: it puts the tenant's content in
+  // front of an audience on social platforms. Placed even though the module
+  // declares NO navigation yet (the operator screen is a follow-up): this map
+  // must cover every registered module so its first screen lands in
+  // `engagement`.
+  social_publishing: "engagement",
+  // ADR-0152 (Issue #1156). Audience engagement: customer conversations through
+  // the tenant's own Telegram bots. Placed even though the module declares NO
+  // navigation yet (the operator screen is a follow-up): this map must cover
+  // every registered module so its first screen lands in `engagement`.
+  telegram_engagement: "engagement",
+  // ADR-0160 (Issue #1164). Customer conversations worked by staff: engagement.
+  // Placed even though the module declares NO navigation yet (the operator
+  // screen is a follow-up): this map must cover every registered module.
+  omnichannel_inbox: "engagement",
+  // ADR-0127. Placed even though the module declares NO navigation yet (the
+  // rule-authoring screens are a recorded follow-up): this map must cover every
+  // registered module, so its first screen lands in `commerce` rather than
+  // silently in `general`.
+  tax: "commerce",
   // Operations / observability. `workflow` (the `workflow-approval` directory)
   // has no counterpart in awcms-micro, so it is absent from the map this was
   // ported from — the completeness assertion in
@@ -126,9 +151,49 @@ export const DEFAULT_MODULE_TYPE: Readonly<Record<string, string>> = {
   // first screen from landing silently in `general` — a real section, so the
   // mistake would render as a plausible sidebar rather than as a gap.
   push_delivery: "operations",
+  // ADR-0133 (Issue #963). The sibling channel of push_delivery and email, so it
+  // sits beside push in operations; the map must cover every registered module.
+  whatsapp_delivery: "operations",
+  // ADR-0140 (Issue #965). The fourth delivery channel; beside the others.
+  telegram_delivery: "operations",
+  // ADR-0148 (Issue #1140). The account and credential control plane every
+  // channel above conforms to; placed even though the module declares NO
+  // navigation yet (the connection manager, #1154, is a separate issue): this map
+  // must cover every registered module so its first screen lands in operations.
+  channel_accounts: "operations",
   // ADR-0122 (ahliweb/omes#196). Placed even though the module declares NO navigation yet:
   // this map must cover every registered module so its first screen lands in operations.
   omes_control: "operations",
+  // ADR-0126 (Issue #887). Placed even though the module declares NO navigation
+  // yet (API-first; admin screens are a recorded follow-up): this map must cover
+  // every registered module so its first screen lands in the commerce section
+  // rather than silently in `general`.
+  inventory: "commerce",
+  // ADR-0128 (Issue #888). Placed even though the module declares NO navigation
+  // yet (API-first; admin screens are a recorded follow-up): this map must cover
+  // every registered module so its first screen lands in the commerce section.
+  procurement: "commerce",
+  // ADR-0153 (Issue #1166). The pre-customer pipeline sits beside the other
+  // commercial modules. Placed even though the module declares NO navigation yet
+  // (the operator screen is a recorded follow-up): this map must cover every
+  // registered module so its first screen lands in the commerce section.
+  crm_leads: "commerce",
+  // ADR-0159 (Issue #1165). The follow-up worklist sits beside the lead
+  // pipeline it serves. Placed even though the module declares NO navigation
+  // yet (the worklist screen is a recorded follow-up).
+  crm_follow_up: "commerce",
+  // ADR-0132 (Issue #945). Placed even though the module declares NO navigation
+  // yet (`experimental`, no admin screen): this map must cover every registered
+  // module so its first screen lands with the people/identity screens rather
+  // than silently in `general`.
+  hr_workforce: "identity",
+  // ADR-0131 (Issue #937). Placed even though the module declares NO navigation
+  // yet (foundation slice, `experimental`): this map must cover every registered
+  // module so its first screen lands in the commerce section.
+  booking: "commerce",
+  // ADR-0132 (Issue #950). Placed even though the module declares NO navigation
+  // yet (`experimental`, no admin screen); see hr_workforce above.
+  hr_commission: "identity",
   // Master reference data. This module DOES declare navigation now
   // (`/admin/idn-regions`, landed with ADR-0053/PR #332). The comment that used
   // to sit here said its operator screen lived in awcms-astro per ADR-0047 —
@@ -226,6 +291,7 @@ export const SIDEBAR_LABELS: Readonly<Record<string, string>> = {
   "admin.layout.nav_theming": "Theming",
   "admin.layout.nav_email_templates": "Email templates",
   "admin.layout.nav_email_suppression": "Email suppression",
+  "admin.layout.nav_email_senders": "Email senders",
   "admin.layout.nav_audit_trail": "Audit trail",
   "admin.layout.nav_comments": "Moderation queue",
   "admin.layout.nav_visitor_analytics": "Visitor analytics",
@@ -245,6 +311,17 @@ export const SIDEBAR_LABELS: Readonly<Record<string, string>> = {
   "admin.layout.nav_approvals": "Approvals",
   "admin.layout.nav_domain_events": "Domain events",
   "admin.layout.nav_push_notifications": "Push notifications",
+  "admin.layout.nav_whatsapp": "WhatsApp delivery",
+  "admin.layout.nav_telegram": "Telegram delivery",
+  "admin.layout.nav_channel_accounts": "Channel accounts",
+  "admin.layout.nav_omnichannel_inbox": "Omnichannel inbox",
+  "admin.layout.nav_omnichannel_inbox_settings": "Inbox settings",
+  "admin.layout.nav_website_engagement": "Website engagement",
+  "admin.layout.nav_website_engagement_sources": "Website sources",
+  "admin.layout.nav_crm_leads": "Lead pipeline",
+  "admin.layout.nav_crm_leads_settings": "Pipeline settings",
+  "admin.layout.nav_crm_follow_up": "Follow-up",
+  "admin.layout.nav_crm_follow_up_rules": "Follow-up rules",
   "admin.layout.nav_sync": "Sync & storage",
   "admin.layout.nav_profiles": "Profiles",
   "admin.layout.nav_users": "Users",
@@ -278,6 +355,20 @@ export const SIDEBAR_LABELS: Readonly<Record<string, string>> = {
   "admin.layout.nav_commerce_campaigns": "Campaigns",
   "admin.layout.nav_commerce_reports": "Sales reports",
   "admin.layout.nav_commerce_pos": "POS",
+  "admin.layout.nav_inventory": "Inventory",
+  "admin.layout.nav_tax": "Tax",
+  "admin.layout.nav_procurement": "Procurement",
+  "admin.layout.nav_booking_reservations": "Reservations",
+  "admin.layout.nav_booking_resources": "Booking resources",
+  "admin.layout.nav_booking_offerings": "Booking offerings",
+  "admin.layout.nav_booking_schedules": "Booking schedules",
+  "admin.layout.nav_booking_blocks": "Blocked nights",
+  "admin.layout.nav_booking_policy": "Booking policy",
+  "admin.layout.nav_hr_my_work": "My work",
+  "admin.layout.nav_hr_my_metrics": "My workforce metrics",
+  "admin.layout.nav_hr_my_commission": "My commission",
+  "admin.layout.nav_hr_team": "My team",
+  "admin.layout.nav_hr_workforce": "Workforce",
   "admin.layout.nav_omes_overview": "OMES overview",
   "admin.layout.nav_omes_servers": "OMES servers",
   "admin.layout.nav_omes_deployments": "OMES deployments",
@@ -291,7 +382,8 @@ export const SIDEBAR_LABELS: Readonly<Record<string, string>> = {
   "admin.layout.nav_omes_orkestrasi_langsung": "OMES live orchestration",
   "admin.layout.nav_omes_hermes": "OMES Hermes",
   "admin.layout.nav_omes_progres_hermes": "OMES Hermes progress",
-  "admin.layout.nav_omes_arsitektur": "OMES architecture"
+  "admin.layout.nav_omes_arsitektur": "OMES architecture",
+  "admin.layout.nav_omes_mission_control": "OMES Mission Control"
 };
 
 /**
@@ -339,6 +431,7 @@ export const DEFAULT_SIDEBAR_ICONS: Readonly<Record<string, string>> = {
   "admin.layout.nav_theming": "palette",
   "admin.layout.nav_email_templates": "mail",
   "admin.layout.nav_email_suppression": "flag",
+  "admin.layout.nav_email_senders": "mail",
   "admin.layout.nav_audit_trail": "clock",
   "admin.layout.nav_seo": "link",
   // Content.
@@ -355,6 +448,17 @@ export const DEFAULT_SIDEBAR_ICONS: Readonly<Record<string, string>> = {
   "admin.layout.nav_comments": "chat",
   "admin.layout.nav_newsletter": "mail",
   "admin.layout.nav_push_notifications": "bell",
+  "admin.layout.nav_whatsapp": "chat",
+  "admin.layout.nav_telegram": "chat",
+  "admin.layout.nav_channel_accounts": "chat",
+  "admin.layout.nav_omnichannel_inbox": "chat",
+  "admin.layout.nav_omnichannel_inbox_settings": "gear",
+  "admin.layout.nav_website_engagement": "globe",
+  "admin.layout.nav_website_engagement_sources": "gear",
+  "admin.layout.nav_crm_leads": "users",
+  "admin.layout.nav_crm_leads_settings": "gear",
+  "admin.layout.nav_crm_follow_up": "chat",
+  "admin.layout.nav_crm_follow_up_rules": "gear",
   // Operations.
   "admin.layout.nav_visitor_analytics": "chart",
   "admin.layout.nav_data_lifecycle": "database",
@@ -397,6 +501,20 @@ export const DEFAULT_SIDEBAR_ICONS: Readonly<Record<string, string>> = {
   "admin.layout.nav_commerce_campaigns": "send",
   "admin.layout.nav_commerce_reports": "chart",
   "admin.layout.nav_commerce_pos": "cart",
+  "admin.layout.nav_inventory": "layers",
+  "admin.layout.nav_tax": "doc",
+  "admin.layout.nav_procurement": "layers",
+  "admin.layout.nav_booking_reservations": "inbox",
+  "admin.layout.nav_booking_resources": "building",
+  "admin.layout.nav_booking_offerings": "tag",
+  "admin.layout.nav_booking_schedules": "clock",
+  "admin.layout.nav_booking_blocks": "lock",
+  "admin.layout.nav_booking_policy": "gear",
+  "admin.layout.nav_hr_my_work": "clock",
+  "admin.layout.nav_hr_my_metrics": "chart",
+  "admin.layout.nav_hr_my_commission": "doc",
+  "admin.layout.nav_hr_team": "users",
+  "admin.layout.nav_hr_workforce": "users",
   "admin.layout.nav_omes_overview": "dashboard",
   "admin.layout.nav_omes_servers": "monitor",
   "admin.layout.nav_omes_deployments": "layers",
@@ -410,7 +528,8 @@ export const DEFAULT_SIDEBAR_ICONS: Readonly<Record<string, string>> = {
   "admin.layout.nav_omes_orkestrasi_langsung": "bolt",
   "admin.layout.nav_omes_hermes": "layers",
   "admin.layout.nav_omes_progres_hermes": "chart",
-  "admin.layout.nav_omes_arsitektur": "map"
+  "admin.layout.nav_omes_arsitektur": "map",
+  "admin.layout.nav_omes_mission_control": "globe"
 };
 
 /** Display name for the synthetic core group. Rendered as a module sub-label. */
@@ -446,6 +565,8 @@ export type SidebarDefaultEntry = {
   order: number;
   /** Exact permission key required to see the link, if any. */
   requiredPermission?: string;
+  /** See `ModuleNavigationEntry.requiredAnyPermission`: holding ANY of these also shows the link. */
+  requiredAnyPermission?: readonly string[];
   /** Issue #118 — carried straight from `ModuleNavigationEntry.requiredFeature`; see that type's own header. */
   requiredFeature?: { moduleKey: string; feature: string };
   /** See `ModuleNavigationEntry.badgeCount` — carried through unchanged. */
@@ -536,6 +657,9 @@ export function buildDefaultSidebarModel(
         icon: nav.icon ?? resolveSidebarIcon(nav.labelKey),
         order: nav.order ?? 0,
         requiredPermission: nav.requiredPermission,
+        ...(nav.requiredAnyPermission
+          ? { requiredAnyPermission: nav.requiredAnyPermission }
+          : {}),
         requiredFeature: nav.requiredFeature,
         badgeCount: nav.badgeCount
       });
@@ -587,7 +711,10 @@ export function composeSidebarSections(
 
     return (
       !entry.requiredPermission ||
-      options.grantedPermissionKeys.has(entry.requiredPermission)
+      options.grantedPermissionKeys.has(entry.requiredPermission) ||
+      (entry.requiredAnyPermission ?? []).some((key) =>
+        options.grantedPermissionKeys.has(key)
+      )
     );
   });
 

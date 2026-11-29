@@ -25,6 +25,7 @@
  */
 import {
   field,
+  holdForNavigation,
   mutateAndReload,
   messageBox,
   onAction,
@@ -32,6 +33,12 @@ import {
   sendJson,
   sendJsonForData
 } from "./admin-form-client";
+import {
+  clearEnrolmentSecret,
+  finishEnrolment,
+  renderEnrolmentQr as renderEnrolmentQrInto,
+  restoreAfterPageCache
+} from "./enrolment-qr";
 
 /** Translated strings the page rendered for us, with English fallbacks. */
 function message(key: string, fallback: string): string {
@@ -198,6 +205,22 @@ function show(id: string): void {
   if (element) element.hidden = false;
 }
 
+function renderEnrolmentQr(otpauthUri: string): void {
+  renderEnrolmentQrInto(
+    document,
+    otpauthUri,
+    message(
+      "mfaQrLabel",
+      "QR code for your authenticator app. If you cannot scan it, type the secret shown below into the app instead."
+    )
+  );
+}
+
+window.addEventListener("pagehide", () => clearEnrolmentSecret(document));
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) restoreAfterPageCache(document);
+});
+
 function renderRecoveryCodes(codes: readonly string[]): void {
   const list = document.getElementById("account-mfa-recovery-list");
   if (!list) return;
@@ -216,13 +239,27 @@ function renderRecoveryCodes(codes: readonly string[]): void {
   show("account-mfa-recovery");
 }
 
+// Starting setup asks for the current password (#1004): a signed-in session on
+// its own can no longer begin enrolment, so a stolen session cannot enrol the
+// thief's authenticator on this account. The button only reveals the form.
 onAction("#account-mfa-enrol", async (button) => {
   mfaError.clear();
+  show("account-mfa-start-form");
+  button.hidden = true;
+});
+
+onSubmit("account-mfa-start-form", async ({ data, submit }) => {
+  mfaError.clear();
+
+  if (submit) submit.disabled = true;
 
   const result = await sendJsonForData<{ secret: string; otpauthUri: string }>(
     "POST",
-    "/api/v1/auth/mfa/totp/enroll/start"
+    "/api/v1/auth/mfa/totp/enroll/start",
+    { currentPassword: field(data, "currentPassword") }
   );
+
+  if (submit) submit.disabled = false;
 
   if (!result.ok || !result.data) {
     mfaError.show(
@@ -231,16 +268,39 @@ onAction("#account-mfa-enrol", async (button) => {
             "mfaAlreadyActive",
             "Two-factor authentication is already switched on for your account."
           )
-        : message("mfaStartFailed", "Could not start setup. Please try again.")
+        : result.errorCode === "INVALID_CREDENTIALS"
+          ? message("passwordWrong", "Your current password is not correct.")
+          : result.errorCode === "PASSWORD_REQUIRED"
+            ? message(
+                "mfaPasswordRequired",
+                "Enter your current password to set up two-factor authentication."
+              )
+            : result.errorCode === "REAUTHENTICATION_REQUIRED"
+              ? message(
+                  "mfaReauthRequired",
+                  "Sign in again through your identity provider, then set up two-factor authentication."
+                )
+              : result.errorCode === "RATE_LIMITED"
+                ? message(
+                    "rateLimited",
+                    "Too many attempts. Please wait a moment and try again."
+                  )
+                : message(
+                    "mfaStartFailed",
+                    "Could not start setup. Please try again."
+                  )
     );
     return;
   }
 
   const secret = document.getElementById("account-mfa-secret");
   if (secret) secret.textContent = result.data.secret;
+  renderEnrolmentQr(result.data.otpauthUri);
+
+  const startForm = document.getElementById("account-mfa-start-form");
+  if (startForm) startForm.hidden = true;
 
   show("account-mfa-enrolment");
-  button.hidden = true;
 });
 
 onSubmit("account-mfa-verify-form", async ({ data, submit }) => {
@@ -274,6 +334,12 @@ onSubmit("account-mfa-verify-form", async ({ data, submit }) => {
 
   const form = document.getElementById("account-mfa-verify-form");
   if (form) form.hidden = true;
+
+  // Enrolment is complete: the secret and its QR are no longer needed.
+  finishEnrolment(document);
+  const enrolment = document.getElementById("account-mfa-enrolment");
+  const enrolmentHint = enrolment?.querySelector(".admin-card-hint");
+  if (enrolmentHint instanceof HTMLElement) enrolmentHint.hidden = true;
 
   renderRecoveryCodes(result.data.recoveryCodes);
 });
@@ -441,6 +507,9 @@ onAction(".account-sso-link", async (button) => {
 
   // `assign`, not `replace`: the account page should stay in history so a person
   // who abandons the provider's consent screen can come back with Back.
+  // The button stays locked while the browser leaves (#1224); a bfcache Back
+  // gets it back through the `pageshow` restore.
+  holdForNavigation();
   window.location.assign(result.data.authorizationUrl);
 });
 

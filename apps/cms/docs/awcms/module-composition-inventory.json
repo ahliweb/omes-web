@@ -1,5 +1,5 @@
 {
-  "moduleCount": 26,
+  "moduleCount": 41,
   "valid": true,
   "issueCount": 0,
   "modules": [
@@ -15,7 +15,11 @@
         "module_management",
         "logging"
       ],
-      "capabilitiesProvided": ["public_content", "seo_facts"],
+      "capabilitiesProvided": [
+        "public_content",
+        "seo_facts",
+        "article_publication_status"
+      ],
       "capabilitiesConsumed": [
         {
           "capability": "media_library",
@@ -31,6 +35,54 @@
       "permissionCount": 47,
       "navigationCount": 8,
       "jobCount": 4,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "booking",
+      "name": "Booking",
+      "version": "0.3.0",
+      "status": "active",
+      "type": null,
+      "dependencies": [
+        "tenant_admin",
+        "identity_access",
+        "logging",
+        "domain_event_runtime"
+      ],
+      "capabilitiesProvided": ["booking"],
+      "capabilitiesConsumed": [
+        {
+          "capability": "whatsapp_delivery",
+          "providedBy": "whatsapp_delivery",
+          "optional": true
+        },
+        {
+          "capability": "staff_availability",
+          "providedBy": "hr_workforce",
+          "optional": true
+        }
+      ],
+      "permissionCount": 32,
+      "navigationCount": 6,
+      "jobCount": 2,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "channel_accounts",
+      "name": "Channel Accounts",
+      "version": "0.1.0",
+      "status": "active",
+      "type": "system",
+      "dependencies": ["tenant_admin", "identity_access", "logging"],
+      "capabilitiesProvided": ["channel_account"],
+      "capabilitiesConsumed": [],
+      "permissionCount": 11,
+      "navigationCount": 1,
+      "jobCount": 1,
       "hasHealthCheck": false,
       "hasReadinessCheck": false,
       "deploymentProfiles": null
@@ -83,6 +135,63 @@
       "deploymentProfiles": null
     },
     {
+      "key": "crm_follow_up",
+      "name": "CRM Follow-up",
+      "version": "0.1.0",
+      "status": "active",
+      "type": "domain",
+      "dependencies": [
+        "tenant_admin",
+        "identity_access",
+        "logging",
+        "module_management",
+        "domain_event_runtime",
+        "crm_leads"
+      ],
+      "capabilitiesProvided": [],
+      "capabilitiesConsumed": [
+        {
+          "capability": "crm_lead",
+          "providedBy": "crm_leads",
+          "optional": false
+        },
+        {
+          "capability": "workflow_notification",
+          "providedBy": "email",
+          "optional": true
+        }
+      ],
+      "permissionCount": 5,
+      "navigationCount": 2,
+      "jobCount": 1,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "crm_leads",
+      "name": "CRM Leads",
+      "version": "0.1.0",
+      "status": "active",
+      "type": "domain",
+      "dependencies": [
+        "tenant_admin",
+        "identity_access",
+        "logging",
+        "module_management",
+        "domain_event_runtime",
+        "profile_identity"
+      ],
+      "capabilitiesProvided": ["crm_lead"],
+      "capabilitiesConsumed": [],
+      "permissionCount": 11,
+      "navigationCount": 2,
+      "jobCount": 0,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
       "key": "data_lifecycle",
       "name": "Data Lifecycle",
       "version": "0.1.0",
@@ -117,15 +226,21 @@
     {
       "key": "email",
       "name": "Email",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "status": "active",
       "type": null,
       "dependencies": ["tenant_admin", "profile_identity", "identity_access"],
-      "capabilitiesProvided": ["auth_notification"],
-      "capabilitiesConsumed": [],
-      "permissionCount": 12,
-      "navigationCount": 2,
-      "jobCount": 4,
+      "capabilitiesProvided": ["auth_notification", "workflow_notification"],
+      "capabilitiesConsumed": [
+        {
+          "capability": "channel_account",
+          "providedBy": "channel_accounts",
+          "optional": true
+        }
+      ],
+      "permissionCount": 18,
+      "navigationCount": 3,
+      "jobCount": 5,
       "hasHealthCheck": false,
       "hasReadinessCheck": false,
       "deploymentProfiles": null
@@ -142,6 +257,48 @@
       "permissionCount": 4,
       "navigationCount": 1,
       "jobCount": 1,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "hr_commission",
+      "name": "HR Commission",
+      "version": "0.5.0",
+      "status": "active",
+      "type": "domain",
+      "dependencies": ["tenant_admin", "hr_workforce", "domain_event_runtime"],
+      "capabilitiesProvided": ["commission_accrual", "commission_intake"],
+      "capabilitiesConsumed": [],
+      "permissionCount": 14,
+      "navigationCount": 1,
+      "jobCount": 2,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "hr_workforce",
+      "name": "HR Workforce",
+      "version": "0.2.0",
+      "status": "active",
+      "type": "domain",
+      "dependencies": [
+        "tenant_admin",
+        "profile_identity",
+        "domain_event_runtime"
+      ],
+      "capabilitiesProvided": ["staff_availability"],
+      "capabilitiesConsumed": [
+        {
+          "capability": "workflow_notification",
+          "providedBy": "email",
+          "optional": true
+        }
+      ],
+      "permissionCount": 28,
+      "navigationCount": 4,
+      "jobCount": 0,
       "hasHealthCheck": false,
       "hasReadinessCheck": false,
       "deploymentProfiles": null
@@ -185,6 +342,28 @@
       "permissionCount": 4,
       "navigationCount": 1,
       "jobCount": 3,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "inventory",
+      "name": "Inventory",
+      "version": "0.1.0",
+      "status": "active",
+      "type": "domain",
+      "dependencies": [
+        "tenant_admin",
+        "identity_access",
+        "logging",
+        "domain_event_runtime",
+        "reporting"
+      ],
+      "capabilitiesProvided": [],
+      "capabilitiesConsumed": [],
+      "permissionCount": 12,
+      "navigationCount": 1,
+      "jobCount": 0,
       "hasHealthCheck": false,
       "hasReadinessCheck": false,
       "deploymentProfiles": null
@@ -265,12 +444,69 @@
       "version": "0.1.0",
       "status": "active",
       "type": "domain",
-      "dependencies": ["tenant_admin", "identity_access"],
+      "dependencies": [
+        "tenant_admin",
+        "identity_access",
+        "domain_event_runtime"
+      ],
       "capabilitiesProvided": [],
       "capabilitiesConsumed": [],
       "permissionCount": 18,
-      "navigationCount": 14,
+      "navigationCount": 15,
       "jobCount": 1,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "omnichannel_inbox",
+      "name": "Omnichannel Inbox",
+      "version": "0.1.0",
+      "status": "active",
+      "type": "system",
+      "dependencies": [
+        "tenant_admin",
+        "identity_access",
+        "logging",
+        "module_management",
+        "domain_event_runtime",
+        "channel_accounts"
+      ],
+      "capabilitiesProvided": [],
+      "capabilitiesConsumed": [
+        {
+          "capability": "workflow_notification",
+          "providedBy": "email",
+          "optional": true
+        }
+      ],
+      "permissionCount": 8,
+      "navigationCount": 2,
+      "jobCount": 1,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "procurement",
+      "name": "Procurement",
+      "version": "0.1.0",
+      "status": "active",
+      "type": "domain",
+      "dependencies": [
+        "tenant_admin",
+        "identity_access",
+        "profile_identity",
+        "logging",
+        "domain_event_runtime",
+        "reporting",
+        "inventory"
+      ],
+      "capabilitiesProvided": [],
+      "capabilitiesConsumed": [],
+      "permissionCount": 17,
+      "navigationCount": 1,
+      "jobCount": 0,
       "hasHealthCheck": false,
       "hasReadinessCheck": false,
       "deploymentProfiles": null
@@ -302,7 +538,7 @@
       "capabilitiesConsumed": [],
       "permissionCount": 3,
       "navigationCount": 1,
-      "jobCount": 2,
+      "jobCount": 4,
       "hasHealthCheck": false,
       "hasReadinessCheck": false,
       "deploymentProfiles": null
@@ -394,6 +630,43 @@
       "deploymentProfiles": null
     },
     {
+      "key": "social_publishing",
+      "name": "Social Publishing",
+      "version": "0.1.0",
+      "status": "experimental",
+      "type": "system",
+      "dependencies": [
+        "tenant_admin",
+        "identity_access",
+        "logging",
+        "domain_event_runtime"
+      ],
+      "capabilitiesProvided": ["social_publishing"],
+      "capabilitiesConsumed": [
+        {
+          "capability": "channel_account",
+          "providedBy": "channel_accounts",
+          "optional": true
+        },
+        {
+          "capability": "media_library",
+          "providedBy": "media_library",
+          "optional": true
+        },
+        {
+          "capability": "article_publication_status",
+          "providedBy": "blog_content",
+          "optional": true
+        }
+      ],
+      "permissionCount": 9,
+      "navigationCount": 0,
+      "jobCount": 2,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
       "key": "sync_storage",
       "name": "Sync Storage",
       "version": "1.0.0",
@@ -405,6 +678,68 @@
       "permissionCount": 6,
       "navigationCount": 1,
       "jobCount": 2,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "tax",
+      "name": "Tax",
+      "version": "0.1.0",
+      "status": "active",
+      "type": "domain",
+      "dependencies": [
+        "tenant_admin",
+        "identity_access",
+        "module_management",
+        "domain_event_runtime",
+        "reporting",
+        "logging"
+      ],
+      "capabilitiesProvided": [],
+      "capabilitiesConsumed": [],
+      "permissionCount": 9,
+      "navigationCount": 1,
+      "jobCount": 0,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "telegram_delivery",
+      "name": "Telegram Delivery",
+      "version": "0.1.0",
+      "status": "active",
+      "type": "system",
+      "dependencies": ["tenant_admin", "identity_access", "logging"],
+      "capabilitiesProvided": ["telegram_delivery"],
+      "capabilitiesConsumed": [],
+      "permissionCount": 6,
+      "navigationCount": 1,
+      "jobCount": 3,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "telegram_engagement",
+      "name": "Telegram Engagement",
+      "version": "0.1.0",
+      "status": "experimental",
+      "type": "system",
+      "dependencies": [
+        "tenant_admin",
+        "identity_access",
+        "logging",
+        "module_management",
+        "domain_event_runtime",
+        "channel_accounts"
+      ],
+      "capabilitiesProvided": [],
+      "capabilitiesConsumed": [],
+      "permissionCount": 5,
+      "navigationCount": 0,
+      "jobCount": 1,
       "hasHealthCheck": false,
       "hasReadinessCheck": false,
       "deploymentProfiles": null
@@ -481,6 +816,57 @@
       "permissionCount": 8,
       "navigationCount": 1,
       "jobCount": 2,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "website_engagement",
+      "name": "Website Engagement",
+      "version": "0.1.0",
+      "status": "active",
+      "type": "system",
+      "dependencies": [
+        "tenant_admin",
+        "identity_access",
+        "logging",
+        "module_management",
+        "tenant_domain",
+        "domain_event_runtime",
+        "profile_identity"
+      ],
+      "capabilitiesProvided": [],
+      "capabilitiesConsumed": [],
+      "permissionCount": 5,
+      "navigationCount": 2,
+      "jobCount": 0,
+      "hasHealthCheck": false,
+      "hasReadinessCheck": false,
+      "deploymentProfiles": null
+    },
+    {
+      "key": "whatsapp_delivery",
+      "name": "WhatsApp Delivery",
+      "version": "0.1.0",
+      "status": "active",
+      "type": "system",
+      "dependencies": [
+        "tenant_admin",
+        "profile_identity",
+        "logging",
+        "domain_event_runtime"
+      ],
+      "capabilitiesProvided": ["whatsapp_delivery"],
+      "capabilitiesConsumed": [
+        {
+          "capability": "channel_account",
+          "providedBy": "channel_accounts",
+          "optional": true
+        }
+      ],
+      "permissionCount": 16,
+      "navigationCount": 1,
+      "jobCount": 3,
       "hasHealthCheck": false,
       "hasReadinessCheck": false,
       "deploymentProfiles": null

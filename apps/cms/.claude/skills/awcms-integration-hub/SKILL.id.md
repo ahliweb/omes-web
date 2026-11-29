@@ -5,7 +5,7 @@ description: **ADR-0055 (2 Agustus 2026): ini kandidat BANGUN-DI-SINI, bukan por
 
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](SKILL.md)
 
-<!-- i18n-source-hash: sha256:a5a008eb05e826f3553c838c2c076b7e1f8f6ecda6e5db90a5ea0302753ae1cb -->
+<!-- i18n-source-hash: sha256:2ced43bb3d80dfaabd67769b5d4e843060d65d5b270cf797b6ffa711c3e26ba0 -->
 
 # AWCMS — Integration Hub Module
 
@@ -18,6 +18,21 @@ description: **ADR-0055 (2 Agustus 2026): ini kandidat BANGUN-DI-SINI, bukan por
 > skill ini sebagai spesifikasi target port (via ADR admission; `awcms-port-from-mini` HISTORIS),
 > bukan peta kode yang bisa dipanggil. Verifikasi `ls src/modules` sebelum
 > mengklaim apa pun ada.
+>
+> **PEMBARUAN STATUS (2026-11-22): hub DITANGGUHKAN, tidak direncanakan** —
+> [ADR-0169](../../../docs/adr/0169-integration-hub-admission-is-unimplemented-and-the-provider-boundary-already-lives-in-domain-owned-ports-and-outboxes.md)
+> (Accepted) menetapkan ADR-0019 `Deferred`: tidak ada konsumen bernama, jadi
+> jangan dibangun; konsumen mendatang lewat ADR admisi baru.
+>
+> **Provenance (Issue #1408):** setiap "Issue #754" di skill ini adalah nomor
+> tracker `awcms-mini` yang diarsipkan, dipertahankan sebagai sejarah. Di repo
+> ini #754 adalah PR newsletter yang tak terkait dan sudah di-merge; tidak ada
+> isu di sini yang melacak hub. Apakah hub masih dibenarkan, dibanding port/outbox
+> provider milik domain yang kini ada (email, WhatsApp, Telegram, push, R2,
+> commerce), diusulkan di
+> [ADR-0169](../../../docs/adr/0169-integration-hub-admission-is-unimplemented-and-the-provider-boundary-already-lives-in-domain-owned-ports-and-outboxes.md)
+> (Diusulkan). Default sampai pemilik memutuskan: tambahkan provider sebagai
+> port milik domain + antrean sendiri, bukan sebagai adapter `integration_hub`.
 
 `integration_hub` (`src/modules/integration-hub`, Issue #754, epic
 `platform-evolution` #738 Wave 3, `type: "system"` — ADR-0013 §1/§6, admission
@@ -88,11 +103,12 @@ bypass sebelum merge, jadi jangan re-derive validasinya dari nol.
    (`POST /api/v1/integration-hub/subscriptions`) — event type internal
    yang didengar, `targetUrl` (SSRF-validated saat write), `filter`
    deklaratif bounded opsional.
-2. Consumer statis `integration_hub` sendiri
+2. Consumer `integration_hub` sendiri
    (`integrationHubOutboundFanoutConsumer`,
-   `application/outbound-fanout-consumer.ts`) terdaftar di
-   `domain-event-runtime/infrastructure/consumer-registry.ts`'s array —
-   titik ekstensi additive yang sama dipakai `workflow_approval`/
+   `application/outbound-fanout-consumer.ts`) dideklarasikan di
+   `ModuleDescriptor.domainEventConsumers` miliknya sendiri (ADR-0134);
+   `consumer-registry.ts` milik `domain-event-runtime` membangun registry dari
+   situ dan tidak memegang consumer — titik ekstensi additive yang sama dipakai `workflow_approval`/
    `organization_structure` untuk jadi PRODUCER event nyata; modul ini
    adalah CONSUMER pihak-ketiga nyata pertama. Berjalan dalam transaksi
    YANG SAMA dengan commit event sumbernya — handler same-process, DB-only
@@ -217,9 +233,11 @@ menit via cron/systemd timer, dibangun di atas shared worker runner
    `integration_hub` sendiri** (`awcms.integration-hub.inbound-message.
 normalized`) — modul producer masa depan yang ingin fan-out webhook
    outbound untuk event type-nya SENDIRI menambahkannya ke
-   `integrationHubOutboundFanoutConsumer`'s `eventTypes` array
-   (`domain-event-runtime/infrastructure/consumer-registry.ts`) DAN ke
-   allowlist check `subscription-directory.ts` — pola registrasi
+   `integrationHubOutboundFanoutConsumer`'s `eventTypes` array di
+   deklarasi `domainEventConsumers` pada `module.ts` milik `integration_hub`
+   (ADR-0134; registry dibangun darinya, jadi tanpa edit ke
+   `consumer-registry.ts`) DAN ke allowlist check `subscription-directory.ts`
+   — pola registrasi
    reviewed-source-code yang sama dipakai producer/consumer lain.
 
 ## Pitfall umum

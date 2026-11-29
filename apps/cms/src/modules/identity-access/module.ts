@@ -1,4 +1,5 @@
 import { defineModule } from "../_shared/module-contract";
+import { turnstileChallengeProvider } from "./infrastructure/turnstile-challenge-provider";
 
 export const identityAccessModule = defineModule({
   key: "identity_access",
@@ -8,6 +9,10 @@ export const identityAccessModule = defineModule({
   description:
     "Login identity, password hashing, tenant user membership, session-based authentication, and RBAC/ABAC access control (roles, permissions, assignments, decision log).",
   dependencies: ["tenant_admin", "profile_identity"],
+  // Issue #1353: Cloudflare Turnstile is the first provider behind the
+  // public-form challenge seam. Off unless TURNSTILE_ENABLED=true on the
+  // full-online profile.
+  publicFormChallengeProviders: [turnstileChallengeProvider],
   api: {
     openApiPath: "openapi/modules/identity-access.openapi.yaml",
     basePath: "/api/v1/auth",
@@ -146,7 +151,10 @@ export const identityAccessModule = defineModule({
     {
       labelKey: "admin.layout.nav_registrations",
       path: "/admin/registrations",
-      order: 23,
+      // 44, not 23: `nav_access_policies` holds 23, and 20–43 are all taken
+      // across modules; two entries with the same order leave the sidebar's
+      // sequence to whatever the sort happened to do that build.
+      order: 44,
       requiredPermission: "identity_access.registration_requests.read"
     },
     // Same reasoning as the entry above, different key: `sso_policy` seeds its

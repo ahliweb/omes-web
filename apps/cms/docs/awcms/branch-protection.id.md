@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](branch-protection.md)
 
-<!-- i18n-source-hash: sha256:4defe9c5c32ff3b8c617a067aeb30dd464e7a44cbb70f5eee05e4553d096c3af -->
+<!-- i18n-source-hash: sha256:ca3fb0308215acb154688f3240146f9f1fcac7878157a772fc6ba02f3bd01b60 -->
 
 # Branch Protection — Required Status Checks
 
@@ -104,6 +104,20 @@ di bagian "Applying this" untuk caranya), bukan sesuatu yang dokumen ini
 menetapkan.
 
 ### `Integration tests (RLS + DB role separation)` — ada dan berjalan, informational only
+
+> **Pembaruan (Issue #1510): job ini kini di-shard.** Step DB-gated dulu satu
+> kali `bun test tests/integration/` selama ~37,5 menit. Kini lima job paralel,
+> `Integration shard <i>/5` (job `integration-shards`), masing-masing dengan
+> service Postgres sendiri dan menjalankan `bun test tests/integration/
+--shard=<i>/5 --timeout 60000`; shard 1 juga menjalankan batas katalog payroll
+> dan suite legacy ad-hoc satu kali. Check bernama
+> `Integration tests (RLS + DB role separation)` kini adalah job **agregator**
+> `integration-tests`: `needs` semua shard, `if: always()`, dan gagal kecuali
+> setiap shard berakhir `success` (shard gagal, dibatalkan, atau dilewati
+> menggagalkannya). Namanya tidak berubah, jadi ruleset tidak berubah. Nama
+> shard sengaja berbeda dan tidak boleh ditambahkan sebagai check wajib.
+> `tests/ci-integration-shards.test.ts` mengunci hal ini. Paragraf di bawah
+> menggambarkan bentuk satu-job sebelumnya.
 
 `ci.yml` juga punya job `integration-tests` (nama check:
 `Integration tests (RLS + DB role separation)`) yang menyalakan Postgres
@@ -230,6 +244,28 @@ sempat hilang dari CI-nya untuk suatu periode) — perlakukan riwayat itu
 sebagai peringatan untuk didesain dari awal di `awcms`, bukan masalah yang
 ditemukan ulang nanti.
 
+## Verifikasi lokal sebelum push (`bun run ci:local`) tidak mengubah apa yang menentukan merge
+
+`bun run ci:local` ([`ci-local.md`](ci-local.md), Issue #1001) menjalankan, di
+mesin developer, setiap job `ci.yml` dan `changesets.yml` — Quality, Repo
+hygiene, kebijakan changeset, Integration tests, sel minimum-supported Bun 1.3.0,
+dan E2E smoke — dengan perintah workflow sendiri dalam urutannya, lalu mencetak
+tabel ringkasan. Tujuannya agar branch tidak di-push hanya untuk mengetahui apakah
+ia hijau.
+
+**Ia bukan gate dan bukan bagian ruleset.** `required_status_checks` di ruleset
+`11653326` yang tercantum di atas tetap yang dievaluasi GitHub sebelum PR boleh
+merge, dilaporkan oleh GitHub Actions dan kedua app — run lokal yang hijau tidak
+memberi apa-apa, dan yang merah atau di-skip tidak memblokir apa-apa. `ci:local`
+juga tidak bisa melihat CodeQL, GitGuardian, atau `release.yml`. Perlakukan ia
+sebagai verifikasi sebelum push, bukan pengganti check sesudahnya.
+
+Runner lokal dijaga sejalan dengan workflow agar tidak diam-diam berhenti
+mencerminkannya: `tests/ci-local-parity.test.ts` gagal bila job workflow
+ditambahkan tanpa padanan lokal, bila sebuah step ditambahkan, atau bila teks
+`run:` yang dicerminkan berubah. Saat Anda menambah atau mengganti nama job di
+`ci.yml`, test itu menyebut apa yang harus diperbarui di `scripts/ci-local.ts`.
+
 ## Deferred (belum diadaptasi — butuh infrastruktur yang belum ada)
 
 - **Validasi `docker-compose*.yml`** (bagian dari job `hygiene` di
@@ -248,6 +284,8 @@ bagian di atas soal statusnya sebagai required check.)
 
 ## See also
 
+- [`ci-local.md`](ci-local.md) — `bun run ci:local`, runner lokal sebelum push
+  untuk job-job yang sama (verifikasi sebelum push, bukan gate).
 - [`07_sprint_testing_production_readiness.md`](07_sprint_testing_production_readiness.md)
   — testing pyramid and production readiness checklist this CI
   orchestration serves.

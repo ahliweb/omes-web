@@ -6,18 +6,16 @@
  * than through a port owned by `email` — this module already depends on
  * `email` for exactly this reason (see `module.ts`).
  *
- * ## Category registration happens HERE, at import time
+ * ## Category declaration lives on the module descriptor
  *
- * `registerDerivedEmailTemplateCategory` must run before any template using
- * `derived.commerce_customer_otp` is created/validated/rendered. This file
- * is imported by every composition root that can send an OTP (the
- * `otp/request` route, and any test that exercises the real adapter), so the
- * side effect fires before first use — the same "registered before use"
- * guarantee `newsletter`'s own derived category documents but (see its own
- * header) never actually wires up; this module does not repeat that gap.
+ * `derived.commerce_customer_otp` is declared in `module.ts`'s
+ * `emailTemplateCategories` (ADR-0164), which makes it known to every process,
+ * `email:dispatch` included. It used to be registered here at import time;
+ * `extension-points:check` refuses that because a registration lives in one
+ * process only. The key and variables are re-exported from
+ * `../domain/commerce-email-categories`.
  */
 import { log } from "../../../lib/logging/logger";
-import { registerDerivedEmailTemplateCategory } from "../../email/domain/email-template-categories";
 import { enqueueDirectAddressEmail } from "../../email/application/direct-address-notification";
 import {
   fetchActiveEmailTemplateByKey,
@@ -33,21 +31,14 @@ import type {
   CustomerOtpChannelRequest,
   CustomerOtpChannelResult
 } from "../domain/customer-otp-channel";
-
-/** `template_key` doubles as the category (`email`'s own convention) — one derived category, one template, one row per tenant. */
-export const CUSTOMER_OTP_TEMPLATE_KEY = "derived.commerce_customer_otp";
-
-/** The only variables the template may interpolate — `email-template-render.ts` silently drops anything else. */
-export const CUSTOMER_OTP_TEMPLATE_VARIABLES = [
-  "code",
-  "expiresInMinutes",
-  "storeName"
-] as const;
-
-registerDerivedEmailTemplateCategory(
+import {
   CUSTOMER_OTP_TEMPLATE_KEY,
   CUSTOMER_OTP_TEMPLATE_VARIABLES
-);
+} from "../domain/commerce-email-categories";
+
+// Declared on the module descriptor (`emailTemplateCategories`, ADR-0164), not
+// registered here.
+export { CUSTOMER_OTP_TEMPLATE_KEY, CUSTOMER_OTP_TEMPLATE_VARIABLES };
 
 /**
  * The default template, byte-for-byte what `sql/919` seeded for the tenants

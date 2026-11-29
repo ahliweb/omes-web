@@ -9,9 +9,9 @@
 # env from the running app container so a config change takes effect on the
 # next tick.
 
-AWCMS_RUN_JOB=/home/admin1/awcms-jobs/run-job.sh
-AWCMS_JOB_LOG=/home/admin1/awcms-jobs/logs
-AWCMS_LOCK=/home/admin1/awcms-jobs/locks
+AWCMS_RUN_JOB=/opt/awcms-jobs/run-job.sh
+AWCMS_JOB_LOG=/opt/awcms-jobs/logs
+AWCMS_LOCK=/opt/awcms-jobs/locks
 
 # Every line is wrapped in `flock -n`, matching the convention already used by
 # the other services on this host. The job runner takes an advisory lock in
@@ -39,6 +39,29 @@ AWCMS_LOCK=/home/admin1/awcms-jobs/locks
 # (scheduled_at <= now()) for every active tenant. Idempotent — a post already
 # published, or still in the future, is a no-op on re-run.
 */5 * * * * /usr/bin/flock -n $AWCMS_LOCK/blog-publish-scheduled.lock $AWCMS_RUN_JOB blog:publish:scheduled >> $AWCMS_JOB_LOG/blog-publish-scheduled.log 2>&1
+
+# booking — Expires booking holds whose lifetime has elapsed on the database
+# clock (reservation `expired`, units released, `expired` history row, the
+# `awcms.booking.reservation.expired` domain event per hold in the same
+# transaction, one aggregate audit entry per tenant per pass). Housekeeping,
+# not the gate: the allocator reclaims an elapsed hold on the units it claims,
+# so a stopped sweep leaves stale `held` rows and never a double booking. Its
+# lag is observable as `hold_overdue_unswept` in the booking reconciliation
+# (booking.md section 7.1).
+* * * * * /usr/bin/flock -n $AWCMS_LOCK/booking-holds-expire.lock $AWCMS_RUN_JOB booking:holds:expire >> $AWCMS_JOB_LOG/booking-holds-expire.log 2>&1
+
+# booking — Creates the confirmation and reminder intents owed for CONFIRMED
+# reservations (once per reservation, kind and occurrence) and hands each to
+# the WhatsApp delivery queue through the `WhatsappDeliveryPort`; cancels the
+# queued message of a reservation that was cancelled, expired, rescheduled or
+# marked no-show; expires an intent whose reservation began. Database-only:
+# `enqueue` is one INSERT, the provider is called by `whatsapp:dispatch` in
+# another process. Inert (creates and sends nothing) until a deployment
+# registers a `BookingReminderRecipientPort`, because booking holds only the
+# opaque customer reference and never a contact. Consent, opt-out, templating
+# and the provider are the delivery module's decisions (booking.md section
+# 7.5).
+* * * * * /usr/bin/flock -n $AWCMS_LOCK/booking-reminders-dispatch.lock $AWCMS_RUN_JOB booking:reminders:dispatch >> $AWCMS_JOB_LOG/booking-reminders-dispatch.log 2>&1
 
 # comments — Bounded, per-tenant retention/anonymization sweep: NULL author
 # identity fields on comments older than the retention cutoff (retaining row +
@@ -97,6 +120,16 @@ AWCMS_LOCK=/home/admin1/awcms-jobs/locks
 # #108). Idempotent and bounded.
 */15 * * * * /usr/bin/flock -n $AWCMS_LOCK/commerce-whatsapp-purge.lock $AWCMS_RUN_JOB commerce:whatsapp:purge >> $AWCMS_JOB_LOG/commerce-whatsapp-purge.log 2>&1
 
+# crm_follow_up — Escalates open follow-up tasks whose escalation instant has
+# passed (status, action row, an escalation notice for the rule's recipient)
+# and hands due staff notices to the workflow_notification port (e-mail
+# outbox) after re-checking that the task is live, the lead has no stop
+# signal, the recipient is still the assignee and an ACTIVE user, the notice
+# is inside the rule's working hours and the recipient is under the tenant's
+# hourly cap; otherwise the notice is cancelled, suppressed or deferred. Never
+# sends anything to a lead.
+* * * * * /usr/bin/flock -n $AWCMS_LOCK/crm-follow-up-dispatch.lock $AWCMS_RUN_JOB crm-follow-up:dispatch >> $AWCMS_JOB_LOG/crm-follow-up-dispatch.log 2>&1
+
 # data_lifecycle — Archive (where applicable) and purge rows past retention
 # for every registered generic-execution descriptor; record a dry-run backlog
 # snapshot for every delegated (existing-adopter) descriptor.
@@ -121,9 +154,27 @@ AWCMS_LOCK=/home/admin1/awcms-jobs/locks
 # their retention windows (legal-hold gated, bounded batches).
 20 3 * * * /usr/bin/flock -n $AWCMS_LOCK/email-queue-purge.lock $AWCMS_RUN_JOB email:queue:purge >> $AWCMS_JOB_LOG/email-queue-purge.log 2>&1
 
+# email — Read each tenant Mailketing account's credit balance and verified
+# senders (read-only GET /credits and GET /senders) and record them as account
+# health; a sender becomes usable only when the provider reports it verified
+# (Issue #1160).
+0 * * * * /usr/bin/flock -n $AWCMS_LOCK/email-senders-verify.lock $AWCMS_RUN_JOB email:senders:verify >> $AWCMS_JOB_LOG/email-senders-verify.log 2>&1
+
 # form_drafts — Expire overdue draft rows, then physically delete
 # expired/abandoned drafts past the retention cutoff, for every active tenant.
 15 3 * * * /usr/bin/flock -n $AWCMS_LOCK/form-drafts-purge.lock $AWCMS_RUN_JOB form-drafts:purge >> $AWCMS_JOB_LOG/form-drafts-purge.log 2>&1
+
+# hr_commission — Drains the commission intake queue (Issue #1189, ADR-0147)
+# into the accrual ledger: claims due intake rows per tenant (FOR UPDATE SKIP
+# LOCKED, with a lease), posts each through the one existing posting core
+# (accrueCommission / voidCommissionBySource) in its own tenant transaction
+# with the stored actor, and settles the row as posted, refused (a business
+# refusal: terminal, never retried) or, after a bounded number of transient
+# errors, failed. A void that arrives before the accrual it reverses waits for
+# it. Also purges settled rows past retention (posted 30 days, refused and
+# failed 90). Audit rows, domain events and the transition log are the
+# synchronous path's own; no amount reaches a log or an audit row.
+* * * * * /usr/bin/flock -n $AWCMS_LOCK/hr-commission-intents-post.lock $AWCMS_RUN_JOB hr-commission:intents:post >> $AWCMS_JOB_LOG/hr-commission-intents-post.log 2>&1
 
 # identity_access — Transitions business-scope assignments and SoD conflict
 # exceptions past their effective_to to expired, recording append-only
@@ -164,6 +215,24 @@ AWCMS_LOCK=/home/admin1/awcms-jobs/locks
 # tenant with no repository configured.
 */15 * * * * /usr/bin/flock -n $AWCMS_LOCK/omes-repository-progress-poll.lock $AWCMS_RUN_JOB omes:repository-progress:poll >> $AWCMS_JOB_LOG/omes-repository-progress-poll.log 2>&1
 
+# omnichannel_inbox — For every active tenant with the inbox on: apply the
+# Telegram consent changes and website withdrawals of the last 48 hours that
+# the projection has not applied yet, unassign assignees who are no longer
+# eligible (deactivated, permission lost, confinement no longer covering the
+# conversation), stamp SLA breaches once and notify each affected assignee
+# through the e-mail outbox. Database-only: no provider call.
+*/5 * * * * /usr/bin/flock -n $AWCMS_LOCK/omnichannel-inbox-sla.lock $AWCMS_RUN_JOB omnichannel-inbox:sla >> $AWCMS_JOB_LOG/omnichannel-inbox-sla.log 2>&1
+
+# hr_commission — Reads the catalog of the DEPLOYED database once a day and
+# fails (non-zero exit) when a view, rule, function, trigger or grant reaches
+# a payroll table from outside the payroll family, a required payroll trigger
+# or foreign key is missing, or an object has an unaccounted owner (Issue
+# #1095, owner decision K3; the same analysis as
+# `payroll:catalog-boundary:check`, docs/awcms/hr-payroll.md section 13.3). It
+# is a drift alarm for the payroll data boundary, not a data job: it reads no
+# row of any table.
+17 3 * * * /usr/bin/flock -n $AWCMS_LOCK/payroll-catalog-boundary-job.lock $AWCMS_RUN_JOB payroll:catalog-boundary:job >> $AWCMS_JOB_LOG/payroll-catalog-boundary-job.log 2>&1
+
 # push_delivery — Drain the due push delivery queue (claim-lease,
 # retry/backoff, circuit breaker, dead-subscription disabling) for every
 # active tenant.
@@ -192,6 +261,19 @@ AWCMS_LOCK=/home/admin1/awcms-jobs/locks
 # authoritative backbone.
 */15 * * * * /usr/bin/flock -n $AWCMS_LOCK/site-search-reconcile.lock $AWCMS_RUN_JOB site-search:reconcile >> $AWCMS_JOB_LOG/site-search-reconcile.log 2>&1
 
+# social_publishing — Drain the due social publish queue (claim lease,
+# per-account fair share and daily cap, account re-check, provider call
+# outside any transaction, retry/backoff, per-account circuit breaker) for
+# every active tenant.
+*/2 * * * * /usr/bin/flock -n $AWCMS_LOCK/social-publishing-dispatch.lock $AWCMS_RUN_JOB social-publishing:dispatch >> $AWCMS_JOB_LOG/social-publishing-dispatch.log 2>&1
+
+# social_publishing — Delete whole social publications (attempts, then jobs,
+# then the publication) whose every job is terminal and older than the
+# retention window (default 730 days, never under 365), for every tenant
+# (legal-hold gated, bounded batches). Never deletes a waiting job, a job
+# awaiting reconciliation or a publication awaiting approval.
+35 4 * * * /usr/bin/flock -n $AWCMS_LOCK/social-publishing-retention-purge.lock $AWCMS_RUN_JOB social-publishing:retention:purge >> $AWCMS_JOB_LOG/social-publishing-retention-purge.log 2>&1
+
 # sync_storage — Drain the due object sync upload queue (claim-lease,
 # retry/backoff, circuit breaker) for every active tenant.
 */2 * * * * /usr/bin/flock -n $AWCMS_LOCK/sync-objects-dispatch.lock $AWCMS_RUN_JOB sync:objects:dispatch >> $AWCMS_JOB_LOG/sync-objects-dispatch.log 2>&1
@@ -200,12 +282,46 @@ AWCMS_LOCK=/home/admin1/awcms-jobs/locks
 # window (legal-hold gated, bounded batches).
 35 3 * * * /usr/bin/flock -n $AWCMS_LOCK/sync-objects-purge.lock $AWCMS_RUN_JOB sync:objects:purge >> $AWCMS_JOB_LOG/sync-objects-purge.log 2>&1
 
+# telegram_engagement — For every active tenant: finish bot registrations,
+# rotations and revocations with Telegram (getMe, setWebhook, deleteWebhook)
+# and drain the customer outbound queue (claim lease, re-check consent and
+# capability, per-bot and per-chat pacing, 429 retry_after, per-bot breaker
+# and daily ceiling, uncertain sends never retried).
+* * * * * /usr/bin/flock -n $AWCMS_LOCK/telegram-engagement-dispatch.lock $AWCMS_RUN_JOB telegram-engagement:dispatch >> $AWCMS_JOB_LOG/telegram-engagement-dispatch.log 2>&1
+
+# telegram_delivery — Drain the due Telegram queue (tenant gate, binding and
+# principal re-check, per-chat spacing, global rate ceiling, retry_after
+# handling, circuit breaker, suspension of an unreachable chat) for every
+# active tenant.
+* * * * * /usr/bin/flock -n $AWCMS_LOCK/telegram-dispatch.lock $AWCMS_RUN_JOB telegram:dispatch >> $AWCMS_JOB_LOG/telegram-dispatch.log 2>&1
+
+# telegram_delivery — Expire non-terminal Telegram messages past their expiry,
+# end unconfirmed bindings past their confirmation window and the bindings of
+# any tenant whose module or switch is off or whose person was deactivated or
+# lost every role (erasing the stored chat id), then delete TERMINAL queue
+# rows and spent attempts past retention, revoked bindings past 90 days and
+# expired link codes (legal-hold gated, bounded batches). Never deletes a
+# waiting message or a live binding.
+10 4 * * * /usr/bin/flock -n $AWCMS_LOCK/telegram-queue-purge.lock $AWCMS_RUN_JOB telegram:queue:purge >> $AWCMS_JOB_LOG/telegram-queue-purge.log 2>&1
+
 # tenant_domain — Reconciles pending/active domain rows against the configured
 # DNS provider so a verification record that was created but never propagated
 # does not leave a tenant stuck at pending_verification forever. Read-only
 # against the provider unless TENANT_DOMAIN_DNS_PROVIDER names a real adapter;
 # with the default 'manual' it makes no outbound call at all.
 */15 * * * * /usr/bin/flock -n $AWCMS_LOCK/tenant-domain-dns-sync.lock $AWCMS_RUN_JOB tenant-domain:dns:sync >> $AWCMS_JOB_LOG/tenant-domain-dns-sync.log 2>&1
+
+# whatsapp_delivery — Drain the due WhatsApp queue (claim-lease, expiry and
+# consent re-check, retry/backoff, circuit breaker, hard-failure suppression)
+# for every active tenant.
+*/2 * * * * /usr/bin/flock -n $AWCMS_LOCK/whatsapp-dispatch.lock $AWCMS_RUN_JOB whatsapp:dispatch >> $AWCMS_JOB_LOG/whatsapp-dispatch.log 2>&1
+
+# whatsapp_delivery — Expire non-terminal WhatsApp messages past their expiry
+# (clearing a secret-bearing body) for every tenant, then delete TERMINAL
+# queue rows and spent delivery attempts past their retention windows
+# (legal-hold gated, bounded batches). Never deletes a waiting message, a
+# consent or a suppression.
+55 3 * * * /usr/bin/flock -n $AWCMS_LOCK/whatsapp-queue-purge.lock $AWCMS_RUN_JOB whatsapp:queue:purge >> $AWCMS_JOB_LOG/whatsapp-queue-purge.log 2>&1
 
 # workflow — Escalate awcms_workflow_tasks rows past their due_at for every
 # active tenant (bounded batch, advisory lock, idempotent per escalation
@@ -242,6 +358,12 @@ AWCMS_LOCK=/home/admin1/awcms-jobs/locks
 #   with --commit after sql/134 is applied, repeating until the report stops
 #   saying partial.
 
+# channel-accounts:secrets:rekey
+#   A key-rotation action (Issue #1140): run by an operator after adding a new
+#   first key to CHANNEL_SECRETS_ENCRYPTION_KEYS, until no secret remains under
+#   a non-active key id, and only then is the old key removed. A timer would
+#   re-scan an unchanged table forever.
+
 # config:validate
 #   A deploy gate, not a background task: it runs as the first stage of a
 #   deployment and its whole value is failing BEFORE the app starts.
@@ -270,3 +392,29 @@ AWCMS_LOCK=/home/admin1/awcms-jobs/locks
 
 # idn-regions:rollback
 #   A recovery action. A recovery action on a timer is not a recovery action.
+
+# push:auth-secret:backfill
+#   A one-time data migration (Issue #1089) run during the rollout that encrypts
+#   the RFC 8291 auth secret at rest, after PUSH_AUTH_SECRET_ENCRYPTION_KEYS is
+#   set and the release is deployed. Re-running is harmless (idempotent) but
+#   pointless once `security:readiness` reports zero plaintext rows, so a timer
+#   would be dead weight.
+
+# push:auth-secret:rekey
+#   A key-rotation action (Issue #1098): run by an operator after adding a new
+#   first key to PUSH_AUTH_SECRET_ENCRYPTION_KEYS, until `security:readiness`
+#   reports no row under a non-active key id, and only then is the old key
+#   removed. A timer would re-scan an unchanged table forever.
+
+# telegram:chat:rekey
+#   A key-rotation action (Issue #1098): run by an operator after adding a new
+#   first key to TELEGRAM_CHAT_ENCRYPTION_KEYS, until `security:readiness`
+#   reports no binding under a non-active key id, and only then is the old key
+#   removed. A timer would re-scan an unchanged table forever.
+
+# whatsapp:meta:preflight
+#   A read-only operator check (Issue #1298 L5) run once, before the
+#   tenant-owned Meta path is enabled on a deployment that already holds Meta
+#   numbers, and again after fixing what it names. Scheduling it would only
+#   repeat a report nobody is waiting for; the dispatcher already fails a bad
+#   row terminally by itself.

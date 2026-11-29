@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](derived-app-pilot-purchase-requisition-execution.md)
 
-<!-- i18n-source-hash: sha256:e40fe86bc0d3a33c36abc7c50edbd8cf8e618970c7450a41552c236c7bb3315a -->
+<!-- i18n-source-hash: sha256:e73ec08f490590d660ff69e3fac0254b9e7dff5bbfd505cbab28411886e15029 -->
 
 # Runbook Eksekusi Increment-1 — Pilot Turunan #187 (`awcms-erp-pilot`, Purchase Requisition)
 
@@ -173,7 +173,7 @@ Temuan yang mengubah rencana level-atas — hasil verifikasi ke kode:
 ## 3. Fase A — Scaffold repo turunan (vendor)
 
 1. Buat repo GitHub **`ahliweb/awcms-erp-pilot`** (private) + checkout lokal
-   (mis. `/home/data/dev_bun/awcms-erp-pilot`).
+   (mis. `<erp-pilot-checkout>`).
 2. **Vendor base v5.1.1**: salin snapshot tree base bersih (tanpa `.git` base),
    `git init` baru, `bun install`. Ubah `package.json` `name` → `awcms-erp-pilot`,
    `version` `0.1.0`. Pertahankan semua gate/skills/CI/Dockerfile.production.
@@ -393,8 +393,9 @@ send`) untuk tiap event PR, DAN entri `events.publishes` di `module.ts`.
   bentuk `{eventType, eventVersion, description}`). Parity test
   (`domain-event-registry-parity.test.ts`) menegakkan: registry↔AsyncAPI
   dua-arah, `events.publishes` memuat entri milik modul, tak ada duplikat.
-- Consumer strategi `domain_event` butuh edit consumer-registry statik → untuk
-  projeksi PR (increment berikutnya) pakai **`cursor_table`** biar modul
+- Consumer strategi `domain_event` tidak lagi butuh edit consumer-registry: consumer
+  dideklarasikan di `domainEventConsumers` milik modul pemilik (ADR-0134). Untuk
+  projeksi PR (increment berikutnya) tetap pakai **`cursor_table`** biar modul
   self-contained.
 
 ## 5. Fase C — Test, gate, CI, PR, review, merge

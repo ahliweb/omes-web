@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](18_configuration_env_reference.md)
 
-<!-- i18n-source-hash: sha256:50c51491f9e9318667fd93371555aa8d685e6c0bb1d6a607043ab15a4dd6bef8 -->
+<!-- i18n-source-hash: sha256:1083cae76aa9ed7b3d9ff118fac80dd39d3c71ca802c0e64f276dc0e4d540e3a -->
 
 # Bagian 18 — Configuration dan Environment Reference
 
@@ -231,6 +231,7 @@ horizontal.
 | `TRUSTED_PROXY_ENABLED`                     | Ya (produksi)  | `false`                                  | –        | Wajib eksplisit di produksi. `true` bila di belakang proxy tepercaya (profil nginx); `false` bila terekspos langsung. Salah pilih merusak rate limit login ke dua arah — lihat catatan di bawah                                                                                                                                                                                            |
 | `TRUSTED_PROXY_HOP_COUNT`                   | –              | `1`                                      | –        | Jumlah hop tepercaya di depan proses ini. Entri klien dihitung dari KANAN sejauh angka ini; entri di kirinya bisa ditulis penyerang dan tak pernah dibaca (#438). Ditolak `config:validate` bila `TRUSTED_PROXY_ENABLED` bukan `true`                                                                                                                                                      |
 | `AUTH_IP_HASH_SECRET`                       | –              | –                                        | secret   | Kunci HMAC `ipHash` audit login; kosong → kunci acak per proses (hash tak sebanding lintas restart)                                                                                                                                                                                                                                                                                        |
+| `IDEMPOTENCY_HMAC_SECRET`                   | Ya (produksi)  | –                                        | secret   | Kunci HMAC-SHA-256 untuk request hash idempotency (ADR-0145). Minimal 32 karakter, bukan placeholder. Produksi menolak boot dan `config:validate` gagal tanpanya; di luar produksi kosong memberi kunci acak per proses (replay setelah restart atau di instance lain dijawab 409). Merotasinya membuat retry atas request lama dijawab 409 (aman, tak pernah eksekusi ganda).             |
 | `AUTH_PASSWORD_RESET_TOKEN_TTL_MIN`         | –              | `30`                                     | –        | Umur token reset password                                                                                                                                                                                                                                                                                                                                                                  |
 | `AUTH_PASSWORD_RESET_RATE_LIMIT_MAX`        | –              | `5`                                      | –        | Rate limit forgot/reset per sumber+tenant                                                                                                                                                                                                                                                                                                                                                  |
 | `AUTH_PASSWORD_RESET_RATE_LIMIT_WINDOW_SEC` | –              | `900`                                    | –        | Jendela waktu rate limit reset password (detik)                                                                                                                                                                                                                                                                                                                                            |
@@ -360,6 +361,17 @@ Storage lokal filesystem (`STORAGE_DRIVER`/`LOCAL_STORAGE_PATH`) sengaja
 tidak dijadikan env var terpisah — mengikuti temuan awcms-mini bahwa
 switch lokal/R2 sesungguhnya cukup satu flag (`R2_ENABLED`).
 
+**Batas per gambar media library (`NEWS_MEDIA_R2_MAX_UPLOAD_BYTES`).** Alur
+upload `media_library` (`NEWS_MEDIA_R2_*`, terpisah dari blok `R2_*` di atas)
+menerima paling banyak **2 MiB (`2097152` byte) per gambar secara default**
+(sebelumnya 10 MiB; Issue #1221). Atur variabel ini ke bilangan bulat positif
+dalam byte untuk mengubahnya, misalnya `10485760` untuk mempertahankan batas
+lama. Layar media admin mengompres JPEG/PNG/WebP yang melebihi batas di peramban
+agar muat dan menolak GIF yang melebihi batas; server tetap menegakkan batas ini
+saat sesi upload dibuat dan sekali lagi saat finalize. Rincian:
+[`src/modules/media-library/README.id.md`](../../src/modules/media-library/README.id.md)
+§Batas ukuran upload.
+
 ### Cache tepi / Varnish (ADR-0042)
 
 Tier cache OPSIONAL di depan aplikasi (`src/lib/edge-cache/config.ts`,
@@ -370,17 +382,22 @@ perubahan perilaku. Mengaktifkannya adalah perubahan dua sisi: aplikasi
 dikonfigurasi di sini DAN container Varnish dipasang di depan
 (`infra/varnish/docker-compose.varnish.yml`).
 
-| Var                                         | Wajib         | Default | Sensitif | Fungsi                                                                                                                                                                                                                                                                     |
-| ------------------------------------------- | ------------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EDGE_CACHE_MODE`                           | –             | `off`   | –        | `off` (inert) \| `auto` (TTL menanjak hanya saat origin tertekan — direkomendasikan) \| `on` (selalu iklankan TTL terdeklarasi). Mode TIDAK pernah mengubah APA yang boleh di-cache — itu allow-list fail-closed                                                           |
-| `EDGE_CACHE_PURGE_ENDPOINT`                 | bila aktif    | –       | –        | Listener Varnish tujuan permintaan `BAN` (invalidasi), mis. `http://varnish:80`. Tanpa ini konten yang diedit tetap tampil sampai TTL habis. Catatan: purge menjangkau **Varnish saja** — lihat §Batas jangkauan purge di `edge-cache-architecture.md`                     |
-| `EDGE_CACHE_PURGE_TOKEN`                    | bila endpoint | –       | Ya       | Shared secret header `X-Edge-Purge-Token`, wajib sama dengan milik container Varnish. Endpoint TANPA token = temuan CRITICAL `security:readiness`: VCL menolak BAN tak-terautentikasi, tiap invalidasi gagal senyap dan situs menyajikan konten basi sambil terlihat sehat |
-| `EDGE_CACHE_MAX_TTL_SECONDS`                | –             | `300`   | –        | Plafon keras TTL tepi yang diiklankan; meng-clamp surface yang mendeklarasikan lebih panjang. Nilai `0` saat cache aktif = tidak ada yang pernah di-cache (dilaporkan validator)                                                                                           |
-| `EDGE_CACHE_STALE_WHILE_REVALIDATE_SECONDS` | –             | `600`   | –        | Lama tepi boleh menyajikan salinan basi sambil revalidasi latar — proteksi utama thundering herd ke database                                                                                                                                                               |
-| `EDGE_CACHE_AUTO_REQUEST_RATE_THRESHOLD`    | –             | `5`     | –        | Ambang request/detik berkelanjutan yang memulai tanjakan TTL mode `auto` (TTL penuh tercapai pada 2× ambang)                                                                                                                                                               |
-| `EDGE_CACHE_AUTO_LATENCY_THRESHOLD_MS`      | –             | `250`   | –        | Ambang rata-rata bergulir latensi origin (ms) yang memulai tanjakan TTL mode `auto`                                                                                                                                                                                        |
-| `EDGE_CACHE_AUTO_WINDOW_SECONDS`            | –             | `60`    | –        | Jendela pengukuran ambang mode `auto` (detik)                                                                                                                                                                                                                              |
-| `EDGE_CACHE_PURGE_BATCH_SIZE`               | –             | `200`   | –        | Baris antrean purge yang dikuras per tenant per pass `bun run edge-cache:purge`                                                                                                                                                                                            |
+| Var                                         | Wajib         | Default           | Sensitif | Fungsi                                                                                                                                                                                                                                                                     |
+| ------------------------------------------- | ------------- | ----------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EDGE_CACHE_MODE`                           | –             | `off`             | –        | `off` (inert) \| `auto` (TTL menanjak hanya saat origin tertekan — direkomendasikan) \| `on` (selalu iklankan TTL terdeklarasi). Mode TIDAK pernah mengubah APA yang boleh di-cache — itu allow-list fail-closed                                                           |
+| `EDGE_CACHE_PURGE_ENDPOINT`                 | bila aktif    | –                 | –        | Listener Varnish tujuan permintaan `BAN` (invalidasi), mis. `http://varnish:80`. Tanpa ini konten yang diedit tetap tampil sampai TTL habis. Catatan: purge menjangkau **Varnish saja** — lihat §Batas jangkauan purge di `edge-cache-architecture.md`                     |
+| `EDGE_CACHE_PURGE_TOKEN`                    | bila endpoint | –                 | Ya       | Shared secret header `X-Edge-Purge-Token`, wajib sama dengan milik container Varnish. Endpoint TANPA token = temuan CRITICAL `security:readiness`: VCL menolak BAN tak-terautentikasi, tiap invalidasi gagal senyap dan situs menyajikan konten basi sambil terlihat sehat |
+| `EDGE_CACHE_MAX_TTL_SECONDS`                | –             | `300`             | –        | Plafon keras TTL tepi yang diiklankan; meng-clamp surface yang mendeklarasikan lebih panjang. Nilai `0` saat cache aktif = tidak ada yang pernah di-cache (dilaporkan validator)                                                                                           |
+| `EDGE_CACHE_STALE_WHILE_REVALIDATE_SECONDS` | –             | `600`             | –        | Lama tepi boleh menyajikan salinan basi sambil revalidasi latar — proteksi utama thundering herd ke database                                                                                                                                                               |
+| `EDGE_CACHE_AUTO_REQUEST_RATE_THRESHOLD`    | –             | `5`               | –        | Ambang request/detik berkelanjutan yang memulai tanjakan TTL mode `auto` (TTL penuh tercapai pada 2× ambang)                                                                                                                                                               |
+| `EDGE_CACHE_AUTO_LATENCY_THRESHOLD_MS`      | –             | `250`             | –        | Ambang rata-rata bergulir latensi origin (ms) yang memulai tanjakan TTL mode `auto`                                                                                                                                                                                        |
+| `EDGE_CACHE_AUTO_WINDOW_SECONDS`            | –             | `60`              | –        | Jendela pengukuran ambang mode `auto` (detik)                                                                                                                                                                                                                              |
+| `EDGE_CACHE_PUBLIC_SURFACES`                | –             | `pressure`        | –        | `pressure` (mode menentukan TTL) \| `always` (surface publik terdeklarasi mengiklankan TTL dan `s-maxage` CDN apa pun bebannya; jaga `EDGE_CACHE_MAX_TTL_SECONDS` ≤ 300). Tidak pernah memperluas APA yang boleh di-cache                                                  |
+| `EDGE_CACHE_PURGE_BATCH_SIZE`               | –             | `200`             | –        | Baris antrean purge yang dikuras per tenant per pass `bun run edge-cache:purge`                                                                                                                                                                                            |
+| `EDGE_CACHE_CDN_PURGE`                      | –             | `off`             | –        | `on` mengaktifkan purge CDN per tag setelah BAN Varnish dan header `Cache-Tag` (Issue #1282); selain itu mati. Flag nyala dengan setelan di bawah kurang = worker purge menolak jalan                                                                                      |
+| `EDGE_CACHE_CDN_ZONE_ID`                    | –             | –                 | –        | Identifier zona CDN untuk purge (hanya environment; tidak pernah di-commit)                                                                                                                                                                                                |
+| `EDGE_CACHE_CDN_API_TOKEN`                  | –             | –                 | secret   | Token API CDN terbatas purge cache pada satu zona; job-scoped ke `edge-cache:purge`                                                                                                                                                                                        |
+| `EDGE_CACHE_CDN_API_BASE`                   | –             | API Cloudflare v4 | –        | Override basis API opsional; `https://`, atau `http://` hanya di loopback                                                                                                                                                                                                  |
 
 Salah isi yang paling mahal bukan yang memerahkan boot: endpoint tanpa token
 (invalidasi gagal senyap, konten basi tak terbatas) dan `MAX_TTL` yang
@@ -393,14 +410,42 @@ Direncanakan sebagai modul base reusable untuk password reset, system
 announcement, dan notifikasi workflow (mis. approval finance/procurement
 yang butuh persetujuan berjenjang) — provider-neutral.
 
-| Var                      | Wajib      | Default | Sensitif | Fungsi                                                    |
-| ------------------------ | ---------- | ------- | -------- | --------------------------------------------------------- |
-| `EMAIL_ENABLED`          | –          | `false` | –        | Aktifkan modul email                                      |
-| `EMAIL_PROVIDER`         | bila aktif | –       | –        | Adapter provider email (`log` untuk dev tanpa kredensial) |
-| `EMAIL_FROM_ADDRESS`     | bila aktif | –       | –        | Alamat pengirim default                                   |
-| `EMAIL_FROM_NAME`        | –          | `AWCMS` | –        | Nama pengirim default                                     |
-| `EMAIL_SEND_TIMEOUT_MS`  | –          | `10000` | –        | Timeout satu percobaan kirim (dispatcher)                 |
-| `EMAIL_SEND_MAX_RETRIES` | –          | `5`     | –        | Batas percobaan retry sebelum `failed` final              |
+| Var                               | Wajib      | Default       | Sensitif | Fungsi                                                                                                                                                    |
+| --------------------------------- | ---------- | ------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EMAIL_ENABLED`                   | –          | `false`       | –        | Aktifkan modul email                                                                                                                                      |
+| `EMAIL_PROVIDER`                  | bila aktif | –             | –        | Adapter provider email (`log` untuk dev tanpa kredensial)                                                                                                 |
+| `EMAIL_FROM_ADDRESS`              | bila aktif | –             | –        | Alamat pengirim default                                                                                                                                   |
+| `EMAIL_FROM_NAME`                 | –          | `AWCMS`       | –        | Nama pengirim default                                                                                                                                     |
+| `EMAIL_SEND_TIMEOUT_MS`           | –          | `10000`       | –        | Timeout satu percobaan kirim (dispatcher)                                                                                                                 |
+| `EMAIL_SEND_MAX_RETRIES`          | –          | `5`           | –        | Batas percobaan retry sebelum `failed` final                                                                                                              |
+| `EMAIL_MAILKETING_API_VERSION`    | –          | `v1`          | –        | Versi API Mailketing: `v1` (bawaan) atau `v2` (opt-in, host tetap, token hanya di header; Issue #1159)                                                    |
+| `EMAIL_MAILKETING_V2_AUTH_SCHEME` | –          | `x-api-token` | –        | Header pembawa token Mailketing v2: `x-api-token` (bawaan; ada bukti live) atau `bearer`; nilai lain adalah galat konfigurasi (Issue #1159, ADR-0151 Q12) |
+| `EMAIL_MAILKETING_V2_VERIFIED`    | –          | kosong        | –        | Pengakuan tahap 2 untuk Mailketing v2; v2 produksi BELUM disetujui sampai pemeriksaan live selesai (hanya membungkam peringatan UNVERIFIED)               |
+
+Akun Mailketing milik tenant dan pengirim terverifikasi (Issue #1160, ADR-0151
+bagian 2). Akun, token, dan identitas pengirim adalah catatan
+`channel_accounts` (`CHANNEL_ACCOUNTS_ENABLED`,
+`CHANNEL_SECRETS_ENCRYPTION_KEYS`), tidak pernah variabel lingkungan; pengirim
+tenant selalu memakai Mailketing v2.
+
+| Variabel                              | Bawaan | Fungsi                                                                                                                                              |
+| ------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EMAIL_SENDER_ROUTING_ENABLED`        | kosong | Tepat `true` menyalakan pengirim tenant. Mati: pengirim yang disebut ditolak, kebijakan tidak dipakai, baris pengirim tenant tidak pernah diklaim   |
+| `EMAIL_SENDER_HEALTH_MAX_AGE_MINUTES` | `360`  | Verifikasi pengirim atau kredit akun yang lebih tua dari ini dianggap basi dan MENAHAN email; jalankan `email:senders:verify` lebih sering dari ini |
+| `EMAIL_MAILKETING_CREDIT_FLOOR`       | `100`  | Di bawah saldo yang dilaporkan ini, semua pengirim akun itu ditahan (`0` hanya menahan saat saldo tidak diketahui)                                  |
+| `EMAIL_SENDER_RATE_PER_HOUR`          | `300`  | Batas lokal per pengirim tenant per jam berjalan (ADR-0151 M9)                                                                                      |
+
+Callback pengiriman Mailketing (Issue #1161, ADR-0151 bagian 5, mode `strict`).
+Mailketing tidak mendokumentasikan cara mengautentikasi callback, jadi setiap
+event dikarantina sebagai tidak terautentikasi dan tidak mengubah state apa pun
+sampai operator mengonfirmasinya.
+
+| Variabel                              | Bawaan | Fungsi                                                                                                                                                 |
+| ------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `EMAIL_WEBHOOK_ENABLED`               | kosong | Tepat `true` membuka `POST /api/v1/email/webhooks/mailketing/{token}`; selain itu menjawab `404`                                                       |
+| `EMAIL_WEBHOOK_RATE_PER_MINUTE`       | `120`  | Permintaan diterima per menit per URL callback, setelah pembuktian (10..6000)                                                                          |
+| `EMAIL_WEBHOOK_SOFT_BOUNCE_THRESHOLD` | `3`    | Jumlah bounce lunak/tak terklasifikasi satu penerima pada pesan BERBEDA dalam 30 hari sebelum operator boleh mengonfirmasi (2..20)                     |
+| `EMAIL_WEBHOOK_MAX_PENDING`           | `5000` | Event pending (belum ditinjau) per tenant (100..100000); melewatinya, bounce dan unsubscribe berikutnya tidak dicatat sampai operator meninjau antrean |
 
 Kredensial provider email konkret (mis. `EMAIL_<PROVIDER>_API_TOKEN`)
 ditambahkan begitu adapter provider tersebut benar-benar diimplementasikan —

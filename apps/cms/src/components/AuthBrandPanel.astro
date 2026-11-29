@@ -22,17 +22,25 @@
  * The panel is also hidden below 900px (see `auth.css`), where a decorative
  * half-screen would push the form itself below the fold on a phone.
  *
- * ## Strings are literal English, deliberately
+ * ## Strings follow the `locale` prop (ADR-0095)
  *
- * Every one of these five pages is literal English today — `login.astro` writes
- * `<h1>Sign in</h1>`, not `{t("Sign in")}` — because the unauthenticated
- * surface has no resolved session and therefore no stored locale preference to
- * resolve one from. `i18n:screens:check` scans `src/pages/admin/` only, and its
- * ledger is at zero; adding `t()` here would be a scope change to the auth
- * surface rather than part of this redesign, and half-translating it would be
- * worse than either end state.
+ * `/login`, `/forgot-password` and `/reset-password` resolve their language
+ * with `resolveAuthPageLocale` and pass it here; the panel then translates its
+ * own default copy and chips under the `login` context. A page that passes no
+ * `locale` (`/register`, `/accept-invitation` — still literal English) gets
+ * English, so the panel never speaks a language its page does not.
  */
+import { resolveRequestHost } from "../lib/http/site-origin";
+import { getTranslatorFor } from "../lib/i18n";
+import type { Locale } from "../lib/i18n/locales";
+import {
+  DEFAULT_PRODUCT_NAME,
+  resolveProductIdentity
+} from "../lib/product-identity";
+
 interface Props {
+  /** The page's resolved language; absent means English. */
+  locale?: Locale;
   /**
    * Optional override of the headline, for a page where "sign in" is not what
    * is about to happen (accepting an invitation, say). Defaults to the
@@ -42,10 +50,29 @@ interface Props {
   subline?: string;
 }
 
-const {
-  headline = "One admin surface for every tenant, module and audit trail.",
-  subline = "AWCMS keeps content, identity and operations in one governed workspace — with every decision logged."
-} = Astro.props;
+const { tx } = getTranslatorFor(Astro.props.locale);
+
+// Issue #1352: deployment identity. The catalogue sentences name the platform;
+// a renamed deployment swaps ONLY that brand token, so the translation stays.
+const identity = resolveProductIdentity(process.env);
+const rebrand = (text: string): string =>
+  identity.productName === DEFAULT_PRODUCT_NAME
+    ? text
+    : text.replaceAll(DEFAULT_PRODUCT_NAME, identity.productName);
+
+const { headline: headlineProp, subline: sublineProp } = Astro.props;
+
+const headline = rebrand(
+  headlineProp ??
+    tx("login", "One admin surface for every tenant, module and audit trail.")
+);
+const subline = rebrand(
+  sublineProp ??
+    tx(
+      "login",
+      "AWCMS keeps content, identity and operations in one governed workspace — with every decision logged."
+    )
+);
 
 /**
  * The capability chips.
@@ -56,9 +83,9 @@ const {
  * bad thing to ship; these are the three things it most demonstrably does.
  */
 const CAPABILITIES = [
-  "Multi-tenant",
-  "ABAC access control",
-  "Full audit trail"
+  tx("login", "Multi-tenant"),
+  tx("login", "ABAC access control"),
+  tx("login", "Full audit trail")
 ];
 
 /**
@@ -70,13 +97,13 @@ const CAPABILITIES = [
  * typing a password. A literal string would be wrong on every deployment but
  * one.
  */
-const host = Astro.url.host;
+const host = resolveRequestHost(Astro.url, Astro.request);
 ---
 
 <aside class="auth-brand-panel" aria-hidden="true">
   <div class="auth-brand-panel-mark">
-    <span class="auth-brand-panel-tile">A</span>
-    <span class="auth-brand-panel-word">AWCMS</span>
+    <span class="auth-brand-panel-tile">{identity.mark}</span>
+    <span class="auth-brand-panel-word">{identity.wordmark}</span>
   </div>
 
   <div class="auth-brand-panel-body">

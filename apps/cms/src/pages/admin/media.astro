@@ -36,9 +36,18 @@
  * `accept` attribute comes from the same allow-list the server validates
  * against.
  *
- * `media.verify`/`media.cancel` remain absent as PAGE gates: `cancel` is driven
- * by the uploader's own failure handling rather than by an operator clicking
- * it, and nothing here verifies.
+ * ## The uploader needs THREE permissions, not one
+ *
+ * The browser flow calls three endpoints guarded by three different keys:
+ * `media.create` (open the session), `media.verify` (finalize) and
+ * `media.cancel` (clean up after a failure). The catalog keeps them separate,
+ * so a custom role can hold `create` alone — and then every upload started,
+ * 403s at finalize, 403s again at cancel, and leaves a `pending_upload` row
+ * behind: exactly the misclick the ADR-0056 objection above was about. The
+ * panel therefore renders only for a caller holding all three; a caller
+ * holding some but not all gets a notice naming what is missing instead of a
+ * form that cannot finish. The keys are still decided by the endpoints
+ * (`authorizeInTransaction`); this is UX only.
  *
  * ## Two further deliberate absences
  * - **`enforcement.read`/`enforcement.enable`** — a tenant-wide, ONE-WAY
@@ -69,6 +78,25 @@
  * UX-only; `authorizeInTransaction` in the routes is the authority. Pinned by
  * `tests/admin-media-page-contract.test.ts`, which also asserts that the three
  * absences above stay absences rather than quietly becoming gaps.
+ *
+ * ## Issue #864 — `.admin-media-grid` was NOT adopted on this table
+ *
+ * The parity matrix (`docs/awcms/admin-ui-parity-matrix.md` §6.6) names this
+ * screen the "flagship media adoption" for `.admin-media-grid`, but that
+ * primitive is a grid of square `<img>` tiles, and this table renders no
+ * `<img>` at all — deliberately, per "No preview `<img>`" above. Retrofitting
+ * one to force the grid would reverse that decision, not restyle it, which
+ * the matrix's own rule ("never force a primitive onto a screen that does not
+ * fit it") rules out. The counters below use `.admin-stat-card` and the two
+ * status columns use `.admin-status-pill`; both are real, direct class swaps.
+ * The one real `.admin-media-grid`-shaped markup reachable from THIS module
+ * is the shared picker (`src/lib/ui/media-picker-client.ts`,
+ * `.media-picker-panel`/`.media-option` in `src/styles/admin-screens.css`),
+ * rendered on `blog.astro`/`blog-ads.astro`/`blog-homepage.astro`/
+ * `site-profile.astro` — all four outside this issue's file ownership and
+ * mid-flight under other Wave 3/5 work at the time of this change. Migrating
+ * it belongs in a follow-up scoped to that script and its four consumers
+ * together, not smuggled into this screen's own PR.
  */
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import "../../styles/admin-screens.css";
@@ -76,7 +104,10 @@ import { loadAdminScreen } from "../../lib/auth/admin-screen";
 import { logAdminPageError } from "../../lib/logging/error-log";
 import { decodeKeysetCursor } from "../../modules/_shared/keyset-pagination";
 import { MAX_DELETE_REASON_LENGTH } from "../../modules/media-library/domain/media-lifecycle-validation";
+import ReasonPanel from "../../components/ReasonPanel.astro";
 import { getTranslatorFor } from "../../lib/i18n";
+import { LOCALE_INTL_TAG } from "../../lib/i18n/locales";
+import { formatByteSize } from "../../lib/ui/media-image-compression-plan";
 import { resolveNewsMediaR2Config } from "../../modules/media-library/domain/media-r2-config";
 import {
   listMediaObjects,
@@ -206,6 +237,19 @@ const screen = await loadAdminScreen({
       moduleKey: "media_library",
       activityCode: "media",
       action: "create"
+    }),
+    // The uploader's other two steps: `.../finalize` is guarded by `verify`
+    // and `.../cancel` by `cancel`. Without both, a started upload cannot be
+    // finished or cleaned up — see the header.
+    canVerify: await can({
+      moduleKey: "media_library",
+      activityCode: "media",
+      action: "verify"
+    }),
+    canCancel: await can({
+      moduleKey: "media_library",
+      activityCode: "media",
+      action: "cancel"
     })
   }),
   onError: (error) => {
@@ -229,6 +273,8 @@ const canDelete = screen.state === "allowed" && screen.data.canDelete;
 const canRestore = screen.state === "allowed" && screen.data.canRestore;
 const canPurge = screen.state === "allowed" && screen.data.canPurge;
 const canCreate = screen.state === "allowed" && screen.data.canCreate;
+const canVerify = screen.state === "allowed" && screen.data.canVerify;
+const canCancel = screen.state === "allowed" && screen.data.canCancel;
 const canUpdate = screen.state === "allowed" && screen.data.canUpdate;
 const canAdjudicateRights =
   screen.state === "allowed" && screen.data.canAdjudicateRights;
@@ -276,10 +322,78 @@ const RIGHTS_VARIANT: Record<string, string> = {
  * validates against, so the picker cannot offer a type the server refuses.
  */
 const uploadConfig = resolveNewsMediaR2Config();
-const uploadEnabled =
-  canCreate && uploadConfig.enabled && uploadConfig.allowedMimeTypes.length > 0;
+const uploadAvailable =
+  uploadConfig.enabled && uploadConfig.allowedMimeTypes.length > 0;
+const uploadEnabled = canCreate && canVerify && canCancel && uploadAvailable;
+// Holding some of the three but not all: say so, rather than render a form
+// that starts a session it cannot finish or hide the panel with no
+// explanation. Holding none of them stays silent, as before.
+const missingUploadKeys = [
+  canCreate ? null : "media.create",
+  canVerify ? null : "media.verify",
+  canCancel ? null : "media.cancel"
+].filter((key): key is string => key !== null);
+const uploadIncomplete =
+  uploadAvailable &&
+  missingUploadKeys.length > 0 &&
+  missingUploadKeys.length < 3;
 const uploadAccept = uploadConfig.allowedMimeTypes.join(",");
 const uploadMaxBytes = uploadConfig.maxUploadBytes;
+
+/**
+ * Issue #1221 — the cap is shown in binary units ("2 MiB"), the same units the
+ * browser-side compressor reports sizes in, so "your file was 3.4 MiB" and "the
+ * limit is 2 MiB" are directly comparable.
+ */
+const uploadIntlTag = LOCALE_INTL_TAG[Astro.locals.locale];
+const uploadMaxLabel = formatByteSize(uploadMaxBytes, uploadIntlTag);
+
+/**
+ * The compressor's messages, translated HERE and handed to the client as
+ * `data-msg-*` attributes: a client script cannot translate (the catalogue is a
+ * server module), and shipping both languages to every browser is the cost the
+ * catalogue exists to avoid. `{original}`, `{final}`, `{cap}` and `{smallest}`
+ * are left in place on purpose — `t()` keeps a placeholder with no value
+ * verbatim — and the browser fills them with the real sizes.
+ */
+const uploadMessageAttributes = {
+  "data-msg-compressing": t(
+    "Compressing the image in your browser ({original})…"
+  ),
+  "data-msg-compressed": t(
+    "Compressed from {original} to {final} before upload. Camera and location metadata (EXIF) is not kept."
+  ),
+  "data-msg-gif-over-cap": t(
+    "This GIF is {original}, over the {cap} limit. GIF files are never re-compressed because that would remove the animation. Choose a smaller GIF, or use a JPEG, PNG or WebP image."
+  ),
+  "data-msg-animated-over-cap": t(
+    "This animated image is {original}, over the {cap} limit. Animated images are never re-compressed because that would remove the animation. Choose a smaller file, or use a still JPEG, PNG or WebP image."
+  ),
+  "data-msg-type-not-compressible": t(
+    "This file is {original}, over the {cap} limit, and its type cannot be compressed in the browser. Nothing was uploaded."
+  ),
+  "data-msg-floor-reached": t(
+    "Even at the smallest size tried, the image is still {smallest}, over the {cap} limit. Choose a smaller image. Nothing was uploaded."
+  ),
+  "data-msg-unsupported-browser": t(
+    "This image is {original}, over the {cap} limit, and this browser cannot compress images. Use a current version of Chrome, Edge, Firefox or Safari, or choose a smaller image. Nothing was uploaded."
+  ),
+  "data-msg-decode-failed": t(
+    "This image could not be read, so it could not be compressed to fit the {cap} limit. Nothing was uploaded."
+  ),
+  "data-msg-source-too-large": t(
+    "This image has too many pixels to compress in the browser. Resize it first, or choose a smaller image. Nothing was uploaded."
+  ),
+  "data-msg-no-encoder": t(
+    "This browser cannot write the image formats needed to compress this file to fit the {cap} limit. Nothing was uploaded."
+  ),
+  "data-msg-alpha-needs-webp": t(
+    "This image has transparency and this browser cannot write WebP, so it cannot be compressed without losing the transparency. Choose a smaller image. Nothing was uploaded."
+  ),
+  "data-msg-invalid-input": t(
+    "This file could not be checked against the {cap} limit. Nothing was uploaded."
+  )
+};
 
 /**
  * `verified`/`attached` are the two statuses safe to reference publicly
@@ -295,6 +409,31 @@ const STATUS_VARIANT: Record<string, string> = {
   deleted: "warning",
   failed: "danger"
 };
+
+/** `NewsMediaObjectStatus` — one screen only. */
+const MEDIA_STATUS_LABEL: Record<string, string> = {
+  pending_upload: t("Pending upload"),
+  uploaded: t("Uploaded"),
+  verified: t("Verified"),
+  attached: t("Attached"),
+  orphaned: t("Orphaned"),
+  deleted: t("Deleted"),
+  failed: t("Failed")
+};
+function mediaStatusLabel(value: string): string {
+  return MEDIA_STATUS_LABEL[value] ?? value;
+}
+
+/** `MediaRightsVerificationStatus` — same "no raw enum in markup" rule as
+ * `MEDIA_STATUS_LABEL` above, for the rights pill in the same table. */
+const RIGHTS_STATUS_LABEL: Record<string, string> = {
+  unverified: t("Unverified"),
+  verified: t("Verified"),
+  rejected: t("Rejected")
+};
+function rightsStatusLabel(value: string): string {
+  return RIGHTS_STATUS_LABEL[value] ?? value;
+}
 
 function formatBytes(bytes: number | null): string {
   if (bytes === null) return "—";
@@ -355,6 +494,23 @@ const columnCount = canActOnAny ? 9 : 8;
     <p id="media-action-error" class="admin-create-error" role="alert" hidden />
   )}
 
+  {uploadIncomplete && !loadError && canRead && (
+    <section
+      class="admin-section fade-in-up"
+      aria-labelledby="media-upload-unavailable-title"
+    >
+      <h2 class="admin-section-title" id="media-upload-unavailable-title">
+        {t("Uploading is unavailable for your role")}
+      </h2>
+      <p class="admin-section-hint" id="media-upload-unavailable">
+        {t(
+          "Uploading an image needs all of media.create, media.verify and media.cancel, because a started upload must be finishable and cancellable. Your role is missing: {missing}. Ask a tenant administrator to grant them.",
+          { missing: missingUploadKeys.join(", ") }
+        )}
+      </p>
+    </section>
+  )}
+
   {uploadEnabled && !loadError && (
     <section
       class="admin-section fade-in-up"
@@ -368,7 +524,13 @@ const columnCount = canActOnAny ? 9 : 8;
           "The file goes straight to storage from this browser. The server checks the real bytes on arrival — the type is read from the file itself, not from its name."
         )}
       </p>
-      <form id="media-upload-form" class="admin-form media-upload-form">
+      <form
+        id="media-upload-form"
+        class="admin-form media-upload-form"
+        data-max-bytes={uploadMaxBytes}
+        data-locale={uploadIntlTag}
+        {...uploadMessageAttributes}
+      >
         <div class="form-field">
           <label class="form-label" for="media-upload-file">
             {t("Image file")}
@@ -382,13 +544,31 @@ const columnCount = canActOnAny ? 9 : 8;
             required
           />
           <p class="form-hint">
-            {t("Accepted: {types}. Maximum {max} kB.", {
-              types: uploadConfig.allowedMimeTypes.join(", "),
-              max: Math.floor(uploadMaxBytes / 1024)
-            })}
+            {t(
+              "Accepted: {types}. Maximum {max} per image. A JPEG, PNG or WebP over the limit is compressed in your browser before it is sent, which removes camera and location metadata. A GIF is never changed, so a GIF over the limit is refused.",
+              {
+                types: uploadConfig.allowedMimeTypes.join(", "),
+                max: uploadMaxLabel
+              }
+            )}
           </p>
         </div>
-        <p id="media-upload-progress" class="form-hint" role="status" hidden />
+        <div class="media-upload-status">
+          <p
+            id="media-upload-compression"
+            class="form-hint"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          ></p>
+          <p
+            id="media-upload-progress"
+            class="form-hint"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          ></p>
+        </div>
         <p
           id="media-upload-error"
           class="admin-create-error"
@@ -404,26 +584,30 @@ const columnCount = canActOnAny ? 9 : 8;
 
   {canRead && !loadError && (
     <section class="admin-section fade-in-up" aria-label="Media summary">
-      <div class="stat-grid stagger-children">
-        <div class="stat-card">
-          <span class="stat-label">{t("On this page")}</span>
-          <span class="stat-value">{objects.length}</span>
-          <span class="stat-hint">
+      <div class="admin-stat-card-grid stagger-children">
+        <div class="admin-stat-card">
+          <span class="admin-stat-card-label">{t("On this page")}</span>
+          <span class="admin-stat-card-value">{objects.length}</span>
+          <span class="admin-stat-card-caption">
             {t("{count} per page", { count: MEDIA_OBJECT_LIST_LIMIT })}
           </span>
         </div>
-        <div class="stat-card">
-          <span class="stat-label">{t("Not publicly referenceable")}</span>
-          <span class="stat-value">{unsafeCount}</span>
+        <div class="admin-stat-card">
+          <span class="admin-stat-card-label">
+            {t("Not publicly referenceable")}
+          </span>
+          <span class="admin-stat-card-value">{unsafeCount}</span>
           {unsafeCount > 0 && (
-            <span class="stat-hint">
+            <span class="admin-stat-card-caption">
               {t("Only verified and attached objects resolve")}
             </span>
           )}
         </div>
-        <div class="stat-card">
-          <span class="stat-label">{t("Soft-deleted (this page)")}</span>
-          <span class="stat-value">{deletedCount}</span>
+        <div class="admin-stat-card">
+          <span class="admin-stat-card-label">
+            {t("Soft-deleted (this page)")}
+          </span>
+          <span class="admin-stat-card-value">{deletedCount}</span>
         </div>
       </div>
     </section>
@@ -502,9 +686,16 @@ const columnCount = canActOnAny ? 9 : 8;
         )}
       </p>
 
-      <div class="data-table-scroll">
+      <div
+        class="data-table-scroll"
+        role="region"
+        tabindex="0"
+        aria-labelledby="media-objects-table-caption"
+      >
         <table class="data-table data-table--stack" id="media-objects-table">
-          <caption class="sr-only">{t("Registered media objects.")}</caption>
+          <caption class="sr-only" id="media-objects-table-caption">
+            {t("Registered media objects.")}
+          </caption>
           <thead>
             <tr>
               <th scope="col">{t("Object")}</th>
@@ -528,7 +719,7 @@ const columnCount = canActOnAny ? 9 : 8;
             ) : (
               objects.map((item) => (
                 <tr>
-                  <td data-label="Object">
+                  <td data-label={t("Object")}>
                     {/* `set:text`, never parsed: a filename is caller-supplied
                           and reaches this table verbatim. No image tag either — see
                           this file's header. */}
@@ -538,23 +729,24 @@ const columnCount = canActOnAny ? 9 : 8;
                     />
                     <span class="cell-muted" set:text={item.objectKey} />
                   </td>
-                  <td data-label="Type" set:text={item.mimeType} />
-                  <td data-label="Size">{formatBytes(item.sizeBytes)}</td>
-                  <td data-label="Dimensions">{formatDimensions(item)}</td>
-                  <td data-label="Status">
+                  <td data-label={t("Type")} set:text={item.mimeType} />
+                  <td data-label={t("Size")}>{formatBytes(item.sizeBytes)}</td>
+                  <td data-label={t("Dimensions")}>{formatDimensions(item)}</td>
+                  <td data-label={t("Status")} data-status={item.status}>
                     <span
-                      class={`status-badge status-badge--${STATUS_VARIANT[item.status] ?? "info"}`}
+                      class="admin-status-pill"
+                      data-tone={STATUS_VARIANT[item.status] ?? "info"}
                     >
-                      <span class="status-dot" aria-hidden="true" />
-                      {item.status}
+                      <span class="admin-status-pill-dot" aria-hidden="true" />
+                      {mediaStatusLabel(item.status)}
                     </span>
                   </td>
-                  <td data-label="Created">
+                  <td data-label={t("Created")}>
                     <span class="cell-muted">
                       {formatTimestamp(item.createdAt)}
                     </span>
                   </td>
-                  <td data-label="Deleted">
+                  <td data-label={t("Deleted")}>
                     {item.deletedAt === null ? (
                       <span class="cell-muted">—</span>
                     ) : (
@@ -569,7 +761,7 @@ const columnCount = canActOnAny ? 9 : 8;
                       </>
                     )}
                   </td>
-                  <td data-label="Rights">
+                  <td data-label={t("Rights")}>
                     {/* `set:text` for both — a credit line is caller-supplied
                           and reaches this table verbatim. */}
                     {item.creditLine ? (
@@ -578,14 +770,18 @@ const columnCount = canActOnAny ? 9 : 8;
                       <span class="cell-muted">{t("No credit recorded")}</span>
                     )}
                     <span
-                      class={`status-badge status-badge--${RIGHTS_VARIANT[item.rightsVerificationStatus] ?? "info"}`}
+                      class="admin-status-pill"
+                      data-tone={
+                        RIGHTS_VARIANT[item.rightsVerificationStatus] ?? "info"
+                      }
                     >
-                      <span class="status-dot" aria-hidden="true" />
-                      {t("Rights")}: {item.rightsVerificationStatus}
+                      <span class="admin-status-pill-dot" aria-hidden="true" />
+                      {t("Rights")}:{" "}
+                      {rightsStatusLabel(item.rightsVerificationStatus)}
                     </span>
                   </td>
                   {canActOnAny && (
-                    <td data-label="Actions">
+                    <td data-label={t("Actions")}>
                       <div class="row-actions">
                         {/* Issue #615 — a link, not a button: the editor is
                               server-rendered from `?rights=<id>`, so the URL of
@@ -605,10 +801,20 @@ const columnCount = canActOnAny ? 9 : 8;
                               <button
                                 type="button"
                                 class="btn-inline media-delete-btn"
-                                data-media-id={item.id}
-                                data-media-label={
-                                  item.originalFilename ?? item.objectKey
+                                data-reason-title={t("Delete {label}?", {
+                                  label: item.originalFilename ?? item.objectKey
+                                })}
+                                data-reason-description={t(
+                                  "Every reference to it stops resolving immediately — a published page pointing at it loses its image. Restore undoes this."
+                                )}
+                                data-reason-action={`/api/v1/media/objects/${item.id}`}
+                                data-reason-method="DELETE"
+                                data-reason-label={t("Delete")}
+                                data-reason-max-length={
+                                  MAX_DELETE_REASON_LENGTH
                                 }
+                                data-reason-idempotent
+                                data-reason-danger
                               >
                                 {t("Delete")}
                               </button>
@@ -809,6 +1015,16 @@ const columnCount = canActOnAny ? 9 : 8;
       </form>
     </section>
   )}
+
+  <ReasonPanel
+    cancelLabel={t("Cancel")}
+    reasonLabel={t("Reason")}
+    reasonHint={t("Recorded on the media object's audit row.")}
+    defaultSubmitLabel={t("Confirm")}
+    defaultFailureMessage={t(
+      "Could not delete the media object. Please try again."
+    )}
+  />
 </AdminLayout>
 
 <script>
@@ -817,19 +1033,29 @@ const columnCount = canActOnAny ? 9 : 8;
   // with no `'unsafe-inline'` — an inlined script is blocked and the page's
   // behaviour dies silently. Importing forces an external `/_astro/*.js`.
   import {
+    holdForNavigation,
     inputValue,
     messageBox,
     mutateAndReload,
     onAction,
+    onSubmit,
     sendJson
   } from "../../lib/ui/admin-form-client";
-  import { MAX_DELETE_REASON_LENGTH } from "../../modules/media-library/domain/media-lifecycle-validation";
+  import { confirmAction } from "../../lib/ui/confirm-dialog-client";
+  import { initReasonPanel } from "../../lib/ui/reason-panel-client";
   import {
+    describeCompressionFailure,
     describeUploadFailure,
     formatProgress,
-    uploadMediaBytes
+    readCompressionMessages,
+    uploadMediaFile
   } from "../../lib/ui/media-upload-client";
   import { browserUploadTransport } from "../../lib/ui/media-upload-transport";
+  import { createBrowserImagePorts } from "../../lib/ui/media-image-compression-browser";
+  import {
+    fillMessage,
+    formatByteSize
+  } from "../../lib/ui/media-image-compression-plan";
 
   const actionError = messageBox("media-action-error");
 
@@ -842,13 +1068,31 @@ const columnCount = canActOnAny ? 9 : 8;
 
   if (uploadForm instanceof HTMLFormElement) {
     const fileInput = document.getElementById("media-upload-file");
-    const submit = document.getElementById("media-upload-submit");
     const progress = document.getElementById("media-upload-progress");
+    const compressionNote = document.getElementById("media-upload-compression");
     const uploadError = messageBox("media-upload-error");
 
-    uploadForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
+    // Issue #1221 — the cap and the translated compressor messages come from
+    // the server-rendered form. A missing/invalid cap means "unknown": the file
+    // is sent as chosen and the SERVER, which enforces the cap, decides.
+    const capAttribute = Number(uploadForm.dataset.maxBytes);
+    const maxBytes =
+      Number.isInteger(capAttribute) && capAttribute > 0 ? capAttribute : null;
+    const sizeLocale = uploadForm.dataset.locale || undefined;
+    const messages = readCompressionMessages(uploadForm.dataset);
 
+    // Two polite live regions, both rendered server-side and kept in the layout
+    // (reserved height in CSS) so text appearing in them does not move the
+    // form. Clearing is `textContent = ""`, never `hidden`.
+    const setText = (element: HTMLElement | null, text: string) => {
+      if (element instanceof HTMLElement) element.textContent = text;
+    };
+    const showProgress = (text: string) => setText(progress, text);
+    const showCompression = (text: string) => setText(compressionNote, text);
+
+    // Through `onSubmit` (#1224): single flight is the helper's job now, so a
+    // second submit while the upload runs is ignored without a flag of its own.
+    onSubmit("media-upload-form", async () => {
       if (!(fileInput instanceof HTMLInputElement)) return;
       const file = fileInput.files?.[0];
 
@@ -858,48 +1102,66 @@ const columnCount = canActOnAny ? 9 : 8;
       }
 
       uploadError.clear();
+      showCompression("");
+      showProgress("");
 
       // Locked for the whole flow: a second submit would create a second
-      // session for the same file and leave one of them orphaned.
-      if (submit instanceof HTMLButtonElement) submit.disabled = true;
+      // session for the same file and leave one of them orphaned. The submit
+      // button is locked by `onSubmit` for the whole flow, compression
+      // included; only the file input is this page's.
       fileInput.disabled = true;
-
-      const showProgress = (text: string) => {
-        if (!(progress instanceof HTMLElement)) return;
-        progress.hidden = false;
-        progress.textContent = text;
-      };
 
       showProgress("Reading the file…");
 
       try {
-        // Read once: the same buffer is hashed and uploaded, so the two can
-        // never disagree about what was sent.
-        const bytes = await file.arrayBuffer();
-
-        showProgress("Uploading… 0%");
-
-        const outcome = await uploadMediaBytes(
-          { name: file.name, type: file.type, bytes },
-          browserUploadTransport(),
-          (reading) => showProgress(`Uploading… ${formatProgress(reading)}`)
-        );
+        const outcome = await uploadMediaFile(file, {
+          transport: browserUploadTransport(),
+          maxBytes,
+          loadPorts: () => createBrowserImagePorts(),
+          onCompressing: () => {
+            showProgress("");
+            showCompression(
+              fillMessage(messages.compressing, {
+                original: formatByteSize(file.size, sizeLocale)
+              })
+            );
+          },
+          onCompressed: (summary) => {
+            showCompression(
+              fillMessage(messages.compressed, {
+                original: formatByteSize(summary.originalByteSize, sizeLocale),
+                final: formatByteSize(summary.byteSize, sizeLocale)
+              })
+            );
+          },
+          onProgress: (reading) =>
+            showProgress(`Uploading… ${formatProgress(reading)}`)
+        });
 
         if (outcome.ok) {
           showProgress("Uploaded. Reloading…");
+          holdForNavigation();
           window.location.reload();
           return;
         }
 
-        uploadError.show(describeUploadFailure(outcome));
-        if (progress instanceof HTMLElement) progress.hidden = true;
+        showProgress("");
+
+        if (outcome.step === "compress") {
+          showCompression("");
+          uploadError.show(
+            describeCompressionFailure(outcome, messages, sizeLocale)
+          );
+        } else {
+          uploadError.show(describeUploadFailure(outcome));
+        }
       } catch {
+        showCompression("");
+        showProgress("");
         uploadError.show(
           "The file could not be read from disk. Nothing was uploaded."
         );
-        if (progress instanceof HTMLElement) progress.hidden = true;
       } finally {
-        if (submit instanceof HTMLButtonElement) submit.disabled = false;
         fileInput.disabled = false;
       }
     });
@@ -914,46 +1176,11 @@ const columnCount = canActOnAny ? 9 : 8;
     return { "Idempotency-Key": crypto.randomUUID() };
   }
 
-  onAction(".media-delete-btn", async (button) => {
-    const id = button.dataset.mediaId;
-    if (!id) return;
-    const label = button.dataset.mediaLabel ?? "this object";
-
-    // A reason is required by the endpoint and recorded on the audit row,
-    // which outlives the object. Prompt rather than send a placeholder:
-    // "deleted via admin" tells the next reader nothing.
-    const reason = window.prompt(
-      `Why are you deleting ${label}? Every reference to it stops resolving immediately — a published page pointing at it loses its image. Restore undoes this.`
-    );
-    if (reason === null) return;
-
-    if (reason.trim() === "") {
-      actionError.show("A reason is required to delete a media object.");
-      return;
-    }
-
-    if (reason.trim().length > MAX_DELETE_REASON_LENGTH) {
-      actionError.show(
-        `The reason must be at most ${MAX_DELETE_REASON_LENGTH} characters.`
-      );
-      return;
-    }
-
-    await mutateAndReload(
-      button,
-      actionError,
-      () =>
-        sendJson(
-          "DELETE",
-          `/api/v1/media/objects/${id}`,
-          { reason: reason.trim() },
-          idempotency()
-        ),
-      // Generic copy only — never surface internal detail.
-      "Could not delete the media object. Please try again.",
-      "Deleting…"
-    );
-  });
+  // Delete is entirely handled by `ReasonPanel` above (Issue #854 part 3) —
+  // its `data-reason-*` attributes on each button carry the target URL, the
+  // max length, and the `Idempotency-Key` opt-in, so no page-specific
+  // handler remains here.
+  initReasonPanel();
 
   onAction(".media-restore-btn", async (button) => {
     const id = button.dataset.mediaId;
@@ -983,9 +1210,9 @@ const columnCount = canActOnAny ? 9 : 8;
 
     // The one action on this screen that cannot be undone.
     if (
-      !window.confirm(
+      !(await confirmAction(
         `Purge ${label}? This removes its registry row permanently and cannot be undone. The stored file is removed later by the reconciliation job.`
-      )
+      ))
     ) {
       return;
     }
@@ -1020,9 +1247,7 @@ const columnCount = canActOnAny ? 9 : 8;
   if (rightsForm instanceof HTMLFormElement) {
     const rightsError = messageBox("media-rights-error");
 
-    rightsForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-
+    onSubmit("media-rights-fields", async () => {
       const id = inputValue("media-rights-id");
       if (!id) return;
 

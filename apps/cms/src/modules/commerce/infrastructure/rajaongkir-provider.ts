@@ -103,7 +103,9 @@ export function createRajaOngkirProvider(
   ): Promise<Response> {
     const now = new Date();
 
-    if (!breaker.canAttempt(now)) {
+    const permit = breaker.tryAcquire(now);
+
+    if (!permit) {
       throw new ShippingProviderCallFailedError(
         "commerce-rajaongkir circuit is open."
       );
@@ -126,6 +128,10 @@ export function createRajaOngkirProvider(
         breaker.recordFailure(new Date());
       }
       throw error;
+    } finally {
+      // A call that recorded no verdict (it threw before one) hands the
+      // half-open probe back; after a recorded verdict this is a no-op.
+      permit.release();
     }
   }
 

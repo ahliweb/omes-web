@@ -42,12 +42,20 @@ import {
   isPushEnabled,
   resolvePushSendMaxRetries
 } from "../domain/push-config";
+import {
+  PushAuthSecretError,
+  resolvePushAuthSecretRing
+} from "../domain/push-auth-secret";
 import { evaluatePushRetry } from "../domain/push-retry";
-import type { PushProvider } from "../domain/push-provider-contract";
+import type {
+  PushProvider,
+  PushTarget
+} from "../domain/push-provider-contract";
 import { resolvePushProvider } from "../infrastructure/push-provider-resolver";
 import {
   disablePushSubscription,
-  fetchDeliveryTarget,
+  buildDeliveryTarget,
+  fetchDeliveryTargetRow,
   markSubscriptionDelivered
 } from "./subscription-directory";
 
@@ -56,12 +64,15 @@ const MODULE_KEY = "push_delivery";
 export const PUSH_DISPATCH_DEFAULT_LIMIT = 50;
 export const PUSH_DISPATCH_LEASE_MINUTES = 2;
 const MAX_RESPONSE_SNIPPET_LENGTH = 500;
+/** How long a row waits after the breaker refused a call mid-pass (Issue #1409): the breaker's default open window. */
+const PUSH_BREAKER_HOLD_MS = 30_000;
 
 type ClaimedRow = {
   id: string;
   correlation_id: string | null;
   category: string;
   subscription_id: string;
+  recipient_tenant_user_id: string | null;
   title: string;
   body: string;
   target_path: string | null;
@@ -84,6 +95,8 @@ export type DispatchPushQueueResult = {
   failed: number;
   /** Rows whose subscription the push service reported gone. Counted apart from `failed` because it is not an error to chase. */
   subscriptionsDisabled: number;
+  /** Rows the circuit breaker refused mid-pass (open, or its one half-open probe was held): parked with no attempt and no retry spent. */
+  deferred: number;
   breakerOpen: boolean;
 };
 
@@ -108,11 +121,11 @@ async function claimEligibleMessages(
     sql,
     tenantId,
     async (tx) => {
+      // `MATERIALIZED` is load-bearing: an inlined locking sub-select can be
+      // re-run per outer row on stale statistics and claim more than `limit`
+      // (Issue #1007). The CTE computes the locked, limited id set once.
       const rows = await tx`
-        UPDATE awcms_push_messages
-        SET status = 'sending', next_attempt_at = ${leaseExpiry},
-            updated_at = now()
-        WHERE id IN (
+        WITH due AS MATERIALIZED (
           SELECT id FROM awcms_push_messages
           WHERE tenant_id = ${tenantId}
             AND (
@@ -126,8 +139,13 @@ async function claimEligibleMessages(
           LIMIT ${limit}
           FOR UPDATE SKIP LOCKED
         )
-        RETURNING id, correlation_id, category, subscription_id, title, body,
-                  target_path, data, retry_count
+        UPDATE awcms_push_messages AS t
+        SET status = 'sending', next_attempt_at = ${leaseExpiry},
+            updated_at = now()
+        FROM due
+        WHERE t.id = due.id
+        RETURNING t.id, t.correlation_id, t.category, t.subscription_id,
+                  t.recipient_tenant_user_id, t.title, t.body, t.target_path, t.data, t.retry_count
       `;
 
       return rows as unknown as ClaimedRow[];
@@ -170,6 +188,11 @@ async function recordDeliveryAttempt(
   );
 }
 
+/**
+ * `status = 'sent'` / `sent_at` record PROVIDER ACCEPTANCE (the push service
+ * answered 2xx), not display on a device. `last_success_at` on the subscription
+ * has the same meaning. See `PushDeliveryResult` in the provider contract.
+ */
 async function finalizeSent(
   sql: Bun.SQL,
   tenantId: string,
@@ -193,6 +216,31 @@ async function finalizeSent(
 
       await markSubscriptionDelivered(tx, tenantId, row.subscription_id, now);
     },
+    { workClass: "background_sync" }
+  );
+}
+
+/**
+ * Parks a row the breaker refused (Issue #1409): back to `retry_wait` with the
+ * retry count UNCHANGED, since nothing reached the push service and this is not
+ * a failed attempt.
+ */
+async function deferMessage(
+  sql: Bun.SQL,
+  tenantId: string,
+  messageId: string,
+  until: Date
+): Promise<void> {
+  await withTenantOrThrow(
+    sql,
+    tenantId,
+    (tx) => tx`
+      UPDATE awcms_push_messages
+      SET status = 'retry_wait', next_attempt_at = ${until},
+          updated_at = now()
+      WHERE tenant_id = ${tenantId} AND id = ${messageId}
+        AND status = 'sending'
+    `,
     { workClass: "background_sync" }
   );
 }
@@ -262,7 +310,7 @@ export async function dispatchPushQueue(
   const correlationId = options.correlationId ?? crypto.randomUUID();
   const maxRetries = resolvePushSendMaxRetries(env);
   const breaker = getProviderCircuitBreaker(PUSH_CIRCUIT_BREAKER_KEY);
-  const breakerOpen = !breaker.canAttempt(now);
+  const breakerOpen = !breaker.wouldAllowAttempt(now);
 
   const result: DispatchPushQueueResult = {
     claimed: 0,
@@ -270,6 +318,7 @@ export async function dispatchPushQueue(
     retried: 0,
     failed: 0,
     subscriptionsDisabled: 0,
+    deferred: 0,
     breakerOpen
   };
 
@@ -297,6 +346,7 @@ export async function dispatchPushQueue(
     return result;
   }
 
+  const authSecretRing = resolvePushAuthSecretRing(env);
   const provider = (options.resolveProvider ?? resolvePushProvider)(env);
   const providerName = env.PUSH_PROVIDER ?? "unknown";
 
@@ -312,12 +362,70 @@ export async function dispatchPushQueue(
     const attemptNo = retryCount + 1;
     const messageCorrelationId = entry.correlation_id ?? correlationId;
 
-    const target = await withTenantOrThrow(
-      sql,
-      tenantId,
-      (tx) => fetchDeliveryTarget(tx, tenantId, entry.subscription_id),
-      { workClass: "background_sync" }
-    );
+    let target: PushTarget | null;
+
+    try {
+      // Read the row inside the tenant transaction, build the target (hash
+      // check + decrypt) OUTSIDE it: a refusal here is not a database failure
+      // and must not feed the circuit breaker (Issue #1089, L1).
+      const targetRow = await withTenantOrThrow(
+        sql,
+        tenantId,
+        (tx) =>
+          fetchDeliveryTargetRow(
+            tx,
+            tenantId,
+            entry.subscription_id,
+            entry.recipient_tenant_user_id
+          ),
+        { workClass: "background_sync" }
+      );
+
+      target = targetRow
+        ? buildDeliveryTarget(
+            targetRow,
+            tenantId,
+            authSecretRing.ok ? authSecretRing : null
+          )
+        : null;
+    } catch (error) {
+      // Issue #1089: a ciphertext row whose secret cannot be produced. The
+      // message is a fixed string (no secret, ciphertext or key material), so it
+      // is safe to persist as the attempt's error. Missing/rotated-away key is
+      // retryable (an operator can fix it); a failed authentication is not.
+      if (!(error instanceof PushAuthSecretError)) {
+        throw error;
+      }
+
+      await recordDeliveryAttempt(
+        sql,
+        tenantId,
+        entry.id,
+        attemptNo,
+        "failure",
+        providerName,
+        null,
+        error.message
+      );
+      const outcome = await finalizeFailure(
+        sql,
+        tenantId,
+        entry.id,
+        retryCount,
+        maxRetries,
+        error.retryable,
+        now,
+        error.message
+      );
+
+      if (outcome.eligible) {
+        result.retried += 1;
+      } else {
+        result.failed += 1;
+      }
+
+      continue;
+    }
 
     if (!target) {
       const reason = "Subscription is no longer active.";
@@ -383,6 +491,20 @@ export async function dispatchPushQueue(
       ...(entry.data ? { data: entry.data } : {}),
       correlationId: messageCorrelationId
     });
+
+    if (!deliveryResult.ok && deliveryResult.skipped) {
+      // The breaker refused the call (open, or its one half-open probe is held
+      // by another send): nothing reached the push service (Issue #1409). No
+      // attempt row and no retry spent.
+      await deferMessage(
+        sql,
+        tenantId,
+        entry.id,
+        new Date(now.getTime() + PUSH_BREAKER_HOLD_MS)
+      );
+      result.deferred += 1;
+      continue;
+    }
 
     if (deliveryResult.ok) {
       await recordDeliveryAttempt(

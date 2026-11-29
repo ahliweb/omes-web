@@ -30,16 +30,20 @@
  * is a configuration error this engine refuses (reported as a per-descriptor
  * error, never silently mis-executed); see module README §Limitations.
  *
- * KNOWN LIMITATION (cursor ties at a batch boundary): resume is strictly
- * "cursor > lastProcessedValue" (see `runGenericArchivePass`/
- * `runGenericPurgePass`). If more rows share the EXACT SAME cursor value than
- * fit in one `batchLimit`-sized page, the ones past the page cutoff are skipped
- * forever on resume — fail-safe in direction (rows are never purged twice or
- * purged-without-archive), but a real, undrained backlog remnant.
- * `timestamptz` has microsecond resolution, so this requires many rows genuinely
- * sharing one microsecond, which no registered descriptor's real write pattern
- * produces today. A future fix would need a composite (cursorValue, id)
- * tie-breaking cursor.
+ * KNOWN LIMITATION (cursor ties at a batch boundary): resume is "cursor >=
+ * lastProcessedValue + 1ms" and purge is "cursor <= archivedThrough + 1ms" (see
+ * `runGenericArchivePass`/`runGenericPurgePass`). If more rows share one cursor
+ * value (or fall inside the same 1ms window) than fit in one `batchLimit`-sized
+ * page, the rows past the page are skipped by the archive resume, and the purge
+ * upper bound then covers them anyway: they can be PURGED WITHOUT AN ARCHIVE
+ * (Issue #1276 audit; this header used to claim otherwise, which was wrong).
+ * `timestamptz` has microsecond resolution, so this needs many rows genuinely
+ * sharing one millisecond, which no registered descriptor's real write pattern
+ * produces today. A `date` cursor makes that the NORMAL case (every row of a
+ * day ties), so the registry gate refuses `cursorColumnType: "date"` together
+ * with `archive.archivable: true` (a date cursor is purge-only), and this file
+ * throws if such a descriptor reaches it. The real fix is a composite
+ * (cursorValue, id) tie-breaking cursor.
  *
  * CONFIRMED BUG, FIXED (millisecond/microsecond round-trip): a cursor value read
  * back from Postgres as a JS `Date` (`toDate()` below) loses everything below 1
@@ -61,6 +65,7 @@
  * next invocation.
  */
 import { withTenantOrThrow } from "../../../lib/database/tenant-context";
+import { log } from "../../../lib/logging/logger";
 import {
   fetchActiveTenants,
   runBoundedBatches,
@@ -74,9 +79,13 @@ import {
   evaluateLegalHoldForDescriptor,
   type LegalHoldRecord
 } from "../domain/legal-hold";
-import { applyCursorBoundarySafetyMargin } from "../domain/cursor-boundary";
+import {
+  applyCursorBoundarySafetyMargin,
+  cursorBoundSql
+} from "../domain/cursor-boundary";
 import { DATA_LIFECYCLE_MODULE_KEY } from "../domain/data-lifecycle-permissions";
 import type { ArchivePort } from "../domain/archive-port";
+import { KNOWN_UNREADABLE_DELEGATED_TABLES } from "../domain/known-unreadable-delegated";
 import { planLifecycleDryRun } from "./dry-run-planner";
 import { fetchActiveLegalHoldsForPlanning } from "./legal-hold-service";
 import { getCursor, upsertCursor } from "./cursor-store";
@@ -103,6 +112,74 @@ function assertSafeIdentifier(name: string, kind: "table" | "column"): string {
   return name;
 }
 
+/**
+ * A generic-engine table with no primary key. A named class so that
+ * `lifecycleFailureCode` records a stable, data-free code (the class name)
+ * instead of the generic `Error`.
+ */
+export class MissingPrimaryKeyError extends Error {
+  constructor(table: string) {
+    super(
+      `data-lifecycle archive/purge: table "${table}" has no primary key; the generic engine cannot purge it in bounded batches. Refusing to execute.`
+    );
+    this.name = "MissingPrimaryKeyError";
+  }
+}
+
+/**
+ * Primary-key columns per table, resolved once per process from the catalog.
+ * Keyed by the (already pattern-validated) table name; a table without a key
+ * is NEVER cached so a later migration that adds one is picked up.
+ */
+const primaryKeyColumnsCache = new Map<string, readonly string[]>();
+
+/** Test seam: forget resolved keys (tests drop and recreate fixture tables). */
+export function clearPrimaryKeyColumnsCache(): void {
+  primaryKeyColumnsCache.clear();
+}
+
+/**
+ * The primary-key columns of `tableName`, in key order, each already validated
+ * against the column-identifier pattern. Throws a clear error for a table that
+ * has no primary key: the bounded `DELETE ... WHERE (pk) IN (SELECT pk ...
+ * LIMIT n)` has nothing to address a row by, and a guessed `id` column used to
+ * fail with an opaque "column does not exist" at purge time.
+ */
+export async function resolvePrimaryKeyColumns(
+  tx: Bun.SQL,
+  tableName: string
+): Promise<readonly string[]> {
+  const table = assertSafeIdentifier(tableName, "table");
+  const cached = primaryKeyColumnsCache.get(table);
+
+  if (cached) {
+    return cached;
+  }
+
+  const rows = (await tx.unsafe(
+    `SELECT a.attname AS column_name
+       FROM pg_index i
+       JOIN pg_attribute a
+         ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+      WHERE i.indrelid = to_regclass($1) AND i.indisprimary
+        AND array_position(i.indkey::int2[], a.attnum) < i.indnkeyatts
+      ORDER BY array_position(i.indkey::int2[], a.attnum)`,
+    [table]
+  )) as { column_name: string }[];
+
+  if (rows.length === 0) {
+    throw new MissingPrimaryKeyError(table);
+  }
+
+  const columns = rows.map((row) =>
+    assertSafeIdentifier(row.column_name, "column")
+  );
+
+  primaryKeyColumnsCache.set(table, columns);
+
+  return columns;
+}
+
 function toDate(value: unknown): Date {
   return value instanceof Date ? value : new Date(value as string);
 }
@@ -124,7 +201,7 @@ function computeCutoff(descriptor: HighVolumeTableDescriptor, now: Date): Date {
  * pass, so a hold created between two passes of the SAME invocation now stops
  * the very next pass, not just the next scheduled invocation.
  */
-async function runGenericArchivePass(
+export async function runGenericArchivePass(
   sql: Bun.SQL,
   descriptor: HighVolumeTableDescriptor,
   tenantId: string,
@@ -132,6 +209,12 @@ async function runGenericArchivePass(
   archivePort: ArchivePort,
   correlationId: string
 ): Promise<{ count: number }> {
+  if (descriptor.cursorColumnType === "date" && descriptor.archive.archivable) {
+    throw new Error(
+      `data-lifecycle archive/purge: descriptor "${descriptor.key}" has a date cursor and is archivable; rows sharing a day cannot be resumed safely (purge without archive). Refusing to execute.`
+    );
+  }
+
   const tableName = assertSafeIdentifier(descriptor.tableName, "table");
   const tenantColumn = assertSafeIdentifier(
     descriptor.tenantColumn ?? "tenant_id",
@@ -164,11 +247,11 @@ async function runGenericArchivePass(
       const rows = (
         resumeAfterBound
           ? await tx.unsafe(
-              `SELECT * FROM ${tableName} WHERE ${tenantColumn} = $1 AND ${cursorColumn} < $2 AND ${cursorColumn} >= $3 ORDER BY ${cursorColumn} ASC LIMIT $4`,
+              `SELECT * FROM ${tableName} WHERE ${tenantColumn} = $1 AND ${cursorColumn} < ${cursorBoundSql(descriptor.cursorColumnType, 2)} AND ${cursorColumn} >= ${cursorBoundSql(descriptor.cursorColumnType, 3)} ORDER BY ${cursorColumn} ASC LIMIT $4`,
               [tenantId, cutoff, resumeAfterBound, descriptor.batchLimit]
             )
           : await tx.unsafe(
-              `SELECT * FROM ${tableName} WHERE ${tenantColumn} = $1 AND ${cursorColumn} < $2 ORDER BY ${cursorColumn} ASC LIMIT $3`,
+              `SELECT * FROM ${tableName} WHERE ${tenantColumn} = $1 AND ${cursorColumn} < ${cursorBoundSql(descriptor.cursorColumnType, 2)} ORDER BY ${cursorColumn} ASC LIMIT $3`,
               [tenantId, cutoff, descriptor.batchLimit]
             )
       ) as Record<string, unknown>[];
@@ -246,7 +329,7 @@ async function runGenericArchivePass(
  * TOCTOU fix: holds are re-fetched FRESH inside this pass's own transaction on
  * every call — see `runGenericArchivePass`'s matching comment above.
  */
-async function runGenericPurgePass(
+export async function runGenericPurgePass(
   sql: Bun.SQL,
   descriptor: HighVolumeTableDescriptor,
   tenantId: string,
@@ -256,6 +339,12 @@ async function runGenericPurgePass(
   if (descriptor.deletion.mode !== "hard_delete") {
     throw new Error(
       `data-lifecycle archive/purge: descriptor "${descriptor.key}" declares executionMode "generic" with deletion.mode "${descriptor.deletion.mode}" — only "hard_delete" is implemented by this engine today (see module README Limitations). Refusing to execute.`
+    );
+  }
+
+  if (descriptor.cursorColumnType === "date" && descriptor.archive.archivable) {
+    throw new Error(
+      `data-lifecycle archive/purge: descriptor "${descriptor.key}" has a date cursor and is archivable; rows sharing a day cannot be resumed safely (purge without archive). Refusing to execute.`
     );
   }
 
@@ -298,12 +387,15 @@ async function runGenericPurgePass(
         archivedThroughBound = applyCursorBoundarySafetyMargin(archivedThrough);
       }
 
+      const pkColumns = (await resolvePrimaryKeyColumns(tx, tableName))
+        .map((column) => `"${column}"`)
+        .join(", ");
       const deleted = (await tx.unsafe(
         `DELETE FROM ${tableName}
-         WHERE id IN (
-           SELECT id FROM ${tableName}
-           WHERE ${tenantColumn} = $1 AND ${cursorColumn} < $2
-             AND ($3::timestamptz IS NULL OR ${cursorColumn} <= $3)
+         WHERE (${pkColumns}) IN (
+           SELECT ${pkColumns} FROM ${tableName}
+           WHERE ${tenantColumn} = $1 AND ${cursorColumn} < ${cursorBoundSql(descriptor.cursorColumnType, 2)}
+             AND ($3::timestamptz IS NULL OR ${cursorColumn} <= ${cursorBoundSql(descriptor.cursorColumnType, 3)})
            ORDER BY ${cursorColumn} ASC
            LIMIT $4
          )
@@ -349,6 +441,119 @@ async function runGenericPurgePass(
   );
 }
 
+/**
+ * A short, row-free code for a failure: the PostgreSQL SQLSTATE when there is
+ * one (`42501` is `permission denied`), otherwise the error's constructor name.
+ * Never the message, which for a database error can quote a table, a column or
+ * a value (Issue #1040).
+ */
+export function lifecycleFailureCode(error: unknown): string {
+  // Bun.SQL puts the SQLSTATE in `errno` (and a driver label in `code`);
+  // node-postgres-style drivers put it in `code`. Accept either.
+  for (const field of ["errno", "code"] as const) {
+    const value = (error as Record<string, unknown> | null)?.[field];
+
+    if (typeof value === "string" && /^[0-9A-Z]{5}$/.test(value)) {
+      return value;
+    }
+  }
+
+  const name = (error as { constructor?: { name?: unknown } } | null)
+    ?.constructor?.name;
+
+  return typeof name === "string" && /^[A-Za-z0-9_]{1,64}$/.test(name)
+    ? name
+    : "unknown";
+}
+
+const INSUFFICIENT_PRIVILEGE = "42501";
+
+/**
+ * Is this failure the EXPECTED one: a delegated snapshot of a table the worker
+ * is deliberately not allowed to read (Issue #1040)? Both halves must hold, the
+ * table on the shrink-only baseline AND `insufficient_privilege`. A different
+ * SQLSTATE on a baseline table (a dropped column, a broken index) is a real
+ * fault and must not hide behind the baseline.
+ */
+export function isKnownUnreadableDelegatedFailure(
+  tableName: string,
+  error: unknown
+): boolean {
+  return (
+    KNOWN_UNREADABLE_DELEGATED_TABLES.includes(tableName) &&
+    lifecycleFailureCode(error) === INSUFFICIENT_PRIVILEGE
+  );
+}
+
+/**
+ * Records that one descriptor's pass failed, and says so in the log, without
+ * letting the failure take the rest of the tenant's pass with it (Issue #1040).
+ *
+ * Logs the descriptor key and a redacted code only. If even the bookkeeping
+ * write fails (for example the worker cannot INSERT into the runs table), that
+ * is logged and swallowed too: the caller's loop must reach the next descriptor.
+ */
+async function recordDescriptorFailure(
+  sql: Bun.SQL,
+  tenantId: string,
+  descriptor: HighVolumeTableDescriptor,
+  runType: "dry_run" | "archive" | "purge",
+  correlationId: string,
+  startedAt: Date,
+  error: unknown,
+  expected = false
+): Promise<void> {
+  const errorCode = lifecycleFailureCode(error);
+
+  log(
+    expected ? "info" : "warning",
+    expected
+      ? "data_lifecycle.descriptor_known_unreadable"
+      : "data_lifecycle.descriptor_failed",
+    {
+      moduleKey: DATA_LIFECYCLE_MODULE_KEY,
+      tenantId,
+      descriptorKey: descriptor.key,
+      runType,
+      errorCode,
+      correlationId
+    }
+  );
+
+  try {
+    await withTenantOrThrow(
+      sql,
+      tenantId,
+      (tx) =>
+        recordLifecycleRun(tx, tenantId, {
+          descriptorKey: descriptor.key,
+          runType,
+          status: "failed",
+          eligibleCount: 0,
+          heldCount: 0,
+          archivedCount: 0,
+          purgeableCount: 0,
+          purgedCount: 0,
+          blockedCount: 0,
+          errorCount: 1,
+          cutoffAt: null,
+          correlationId,
+          startedAt,
+          finishedAt: new Date()
+        }),
+      { workClass: "maintenance" }
+    );
+  } catch (recordError) {
+    log("warning", "data_lifecycle.descriptor_failure_unrecorded", {
+      moduleKey: DATA_LIFECYCLE_MODULE_KEY,
+      tenantId,
+      descriptorKey: descriptor.key,
+      errorCode: lifecycleFailureCode(recordError),
+      correlationId
+    });
+  }
+}
+
 export type DataLifecycleArchivePurgeResult = {
   tenantsChecked: number;
   descriptorsGeneric: number;
@@ -357,7 +562,53 @@ export type DataLifecycleArchivePurgeResult = {
   totalPurged: number;
   totalDryRunEligible: number;
   tenantsHitPassLimit: string[];
+  /** `<tenantId>:<descriptorKey>` for every descriptor whose pass threw (Issue #1040). */
+  descriptorFailures: string[];
+  /**
+   * `<tenantId>:<descriptorKey>` for delegated snapshots that failed with
+   * `42501` on a table in `KNOWN_UNREADABLE_DELEGATED_TABLES`. Expected, so
+   * they do NOT make the job `partial` (Issue #1040).
+   */
+  knownUnreadableDelegated: string[];
 };
+
+/**
+ * The job-level verdict for a result (Issue #1040). `partial`, which the runner
+ * turns into a non-zero exit code, is for what an operator must look at: an
+ * unfinished backlog or a descriptor that failed unexpectedly. Expected
+ * known-unreadable delegated snapshots are reported but never make it partial,
+ * or the daily job would alarm on every run.
+ */
+export function summarizeArchivePurgeOutcome(
+  result: DataLifecycleArchivePurgeResult
+): { status: "success" | "partial"; detail: string | undefined } {
+  const hitPassLimit = result.tenantsHitPassLimit.length > 0;
+  const failures = result.descriptorFailures.length;
+
+  if (hitPassLimit) {
+    return {
+      status: "partial",
+      detail: `Backlog not fully drained for: ${result.tenantsHitPassLimit.join(", ")}`
+    };
+  }
+
+  if (failures > 0) {
+    return {
+      status: "partial",
+      detail: `${failures} descriptor pass(es) failed (tenant:descriptor): ${result.descriptorFailures.join(", ")}`
+    };
+  }
+
+  const known = result.knownUnreadableDelegated.length;
+
+  return {
+    status: "success",
+    detail:
+      known > 0
+        ? `${known} delegated snapshot(s) skipped as known-unreadable (tenant:descriptor): ${result.knownUnreadableDelegated.join(", ")}`
+        : undefined
+  };
+}
 
 export type RunArchivePurgeOptions = {
   now?: Date;
@@ -398,6 +649,8 @@ export async function runDataLifecycleArchivePurge(
   let totalPurged = 0;
   let totalDryRunEligible = 0;
   const tenantsHitPassLimit: string[] = [];
+  const descriptorFailures: string[] = [];
+  const knownUnreadableDelegated: string[] = [];
 
   for (const tenant of tenants) {
     if (ctx.signal?.aborted) {
@@ -413,126 +666,168 @@ export async function runDataLifecycleArchivePurge(
 
     for (const descriptor of delegatedDescriptors) {
       const startedAt = new Date();
-      const snapshot = await withTenantOrThrow(
-        sql,
-        tenant.id,
-        (tx) =>
-          planLifecycleDryRun(tx, descriptor, tenant.id, activeHolds, now),
-        { workClass: "maintenance" }
-      );
-      totalDryRunEligible += snapshot.eligibleCount;
 
-      await withTenantOrThrow(
-        sql,
-        tenant.id,
-        (tx) =>
-          recordLifecycleRun(tx, tenant.id, {
-            descriptorKey: descriptor.key,
-            runType: "dry_run",
-            status: "completed",
-            eligibleCount: snapshot.eligibleCount,
-            heldCount: snapshot.heldCount,
-            archivedCount: snapshot.archivedCount,
-            purgeableCount: snapshot.purgeableCount,
-            purgedCount: 0,
-            blockedCount: snapshot.blockedCount,
-            errorCount: 0,
-            cutoffAt: snapshot.cutoffAt,
-            correlationId: ctx.correlationId,
-            startedAt,
-            finishedAt: new Date()
-          }),
-        { workClass: "maintenance" }
-      );
+      try {
+        const snapshot = await withTenantOrThrow(
+          sql,
+          tenant.id,
+          (tx) =>
+            planLifecycleDryRun(tx, descriptor, tenant.id, activeHolds, now),
+          { workClass: "maintenance" }
+        );
+        totalDryRunEligible += snapshot.eligibleCount;
+
+        await withTenantOrThrow(
+          sql,
+          tenant.id,
+          (tx) =>
+            recordLifecycleRun(tx, tenant.id, {
+              descriptorKey: descriptor.key,
+              runType: "dry_run",
+              status: "completed",
+              eligibleCount: snapshot.eligibleCount,
+              heldCount: snapshot.heldCount,
+              archivedCount: snapshot.archivedCount,
+              purgeableCount: snapshot.purgeableCount,
+              purgedCount: 0,
+              blockedCount: snapshot.blockedCount,
+              errorCount: 0,
+              cutoffAt: snapshot.cutoffAt,
+              correlationId: ctx.correlationId,
+              startedAt,
+              finishedAt: new Date()
+            }),
+          { workClass: "maintenance" }
+        );
+      } catch (error) {
+        const expected = isKnownUnreadableDelegatedFailure(
+          descriptor.tableName,
+          error
+        );
+
+        (expected ? knownUnreadableDelegated : descriptorFailures).push(
+          `${tenant.id}:${descriptor.key}`
+        );
+        await recordDescriptorFailure(
+          sql,
+          tenant.id,
+          descriptor,
+          "dry_run",
+          ctx.correlationId,
+          startedAt,
+          error,
+          expected
+        );
+      }
     }
 
     for (const descriptor of genericDescriptors) {
       const startedAt = new Date();
       const cutoff = computeCutoff(descriptor, now);
 
-      // `activeHolds` here is used ONLY for this tenant-scoped REPORTING snapshot
-      // (`awcms_data_lifecycle_runs`) — a once-per-tenant fetch is fine for a
-      // compliance-audit record. The REAL archive/purge execution below
-      // re-fetches holds fresh inside every single batch pass
-      // (`runGenericArchivePass`/`runGenericPurgePass` themselves) — see the
-      // TOCTOU fix comment on those functions.
-      const snapshot = await withTenantOrThrow(
-        sql,
-        tenant.id,
-        (tx) =>
-          planLifecycleDryRun(tx, descriptor, tenant.id, activeHolds, now),
-        { workClass: "maintenance" }
-      );
+      try {
+        // `activeHolds` here is used ONLY for this tenant-scoped REPORTING snapshot
+        // (`awcms_data_lifecycle_runs`) — a once-per-tenant fetch is fine for a
+        // compliance-audit record. The REAL archive/purge execution below
+        // re-fetches holds fresh inside every single batch pass
+        // (`runGenericArchivePass`/`runGenericPurgePass` themselves) — see the
+        // TOCTOU fix comment on those functions.
+        const snapshot = await withTenantOrThrow(
+          sql,
+          tenant.id,
+          (tx) =>
+            planLifecycleDryRun(tx, descriptor, tenant.id, activeHolds, now),
+          { workClass: "maintenance" }
+        );
 
-      let archivedThisRun = 0;
-      let purgedThisRun = 0;
-      let hitPassLimit = false;
+        let archivedThisRun = 0;
+        let purgedThisRun = 0;
+        let hitPassLimit = false;
 
-      if (!ctx.dryRun) {
-        if (descriptor.archive.archivable) {
-          const archiveOutcome = await runBoundedBatches(
+        if (!ctx.dryRun) {
+          if (descriptor.archive.archivable) {
+            const archiveOutcome = await runBoundedBatches(
+              () =>
+                runGenericArchivePass(
+                  sql,
+                  descriptor,
+                  tenant.id,
+                  cutoff,
+                  options.archivePort,
+                  ctx.correlationId
+                ),
+              { signal: ctx.signal, maxPasses: options.maxPasses }
+            );
+            archivedThisRun = archiveOutcome.totalCount;
+            hitPassLimit ||= archiveOutcome.hitPassLimit;
+          }
+
+          const purgeOutcome = await runBoundedBatches(
             () =>
-              runGenericArchivePass(
+              runGenericPurgePass(
                 sql,
                 descriptor,
                 tenant.id,
                 cutoff,
-                options.archivePort,
                 ctx.correlationId
               ),
             { signal: ctx.signal, maxPasses: options.maxPasses }
           );
-          archivedThisRun = archiveOutcome.totalCount;
-          hitPassLimit ||= archiveOutcome.hitPassLimit;
+          purgedThisRun = purgeOutcome.totalCount;
+          hitPassLimit ||= purgeOutcome.hitPassLimit;
         }
 
-        const purgeOutcome = await runBoundedBatches(
-          () =>
-            runGenericPurgePass(
-              sql,
-              descriptor,
-              tenant.id,
-              cutoff,
-              ctx.correlationId
-            ),
-          { signal: ctx.signal, maxPasses: options.maxPasses }
+        totalArchived += archivedThisRun;
+        totalPurged += purgedThisRun;
+        if (hitPassLimit) {
+          tenantsHitPassLimit.push(tenant.id);
+        }
+
+        await withTenantOrThrow(
+          sql,
+          tenant.id,
+          (tx) =>
+            recordLifecycleRun(tx, tenant.id, {
+              descriptorKey: descriptor.key,
+              runType: ctx.dryRun
+                ? "dry_run"
+                : descriptor.archive.archivable
+                  ? "archive"
+                  : "purge",
+              status: hitPassLimit ? "partial" : "completed",
+              eligibleCount: snapshot.eligibleCount,
+              heldCount: snapshot.heldCount,
+              archivedCount: snapshot.archivedCount,
+              purgeableCount: snapshot.purgeableCount,
+              purgedCount: purgedThisRun,
+              blockedCount: snapshot.blockedCount,
+              errorCount: 0,
+              cutoffAt: snapshot.cutoffAt,
+              correlationId: ctx.correlationId,
+              startedAt,
+              finishedAt: new Date()
+            }),
+          { workClass: "maintenance" }
         );
-        purgedThisRun = purgeOutcome.totalCount;
-        hitPassLimit ||= purgeOutcome.hitPassLimit;
+      } catch (error) {
+        // tx-swallow-ok: The handle here is a pooled client, not a
+        // transaction (each statement autocommits), so a caught failure
+        // leaves nothing aborted.
+        descriptorFailures.push(`${tenant.id}:${descriptor.key}`);
+        await recordDescriptorFailure(
+          sql,
+          tenant.id,
+          descriptor,
+          ctx.dryRun
+            ? "dry_run"
+            : descriptor.archive.archivable
+              ? "archive"
+              : "purge",
+          ctx.correlationId,
+          startedAt,
+          error
+        );
       }
-
-      totalArchived += archivedThisRun;
-      totalPurged += purgedThisRun;
-      if (hitPassLimit) {
-        tenantsHitPassLimit.push(tenant.id);
-      }
-
-      await withTenantOrThrow(
-        sql,
-        tenant.id,
-        (tx) =>
-          recordLifecycleRun(tx, tenant.id, {
-            descriptorKey: descriptor.key,
-            runType: ctx.dryRun
-              ? "dry_run"
-              : descriptor.archive.archivable
-                ? "archive"
-                : "purge",
-            status: hitPassLimit ? "partial" : "completed",
-            eligibleCount: snapshot.eligibleCount,
-            heldCount: snapshot.heldCount,
-            archivedCount: snapshot.archivedCount,
-            purgeableCount: snapshot.purgeableCount,
-            purgedCount: purgedThisRun,
-            blockedCount: snapshot.blockedCount,
-            errorCount: 0,
-            cutoffAt: snapshot.cutoffAt,
-            correlationId: ctx.correlationId,
-            startedAt,
-            finishedAt: new Date()
-          }),
-        { workClass: "maintenance" }
-      );
     }
   }
 
@@ -543,6 +838,8 @@ export async function runDataLifecycleArchivePurge(
     totalArchived,
     totalPurged,
     totalDryRunEligible,
-    tenantsHitPassLimit
+    tenantsHitPassLimit,
+    descriptorFailures,
+    knownUnreadableDelegated
   };
 }

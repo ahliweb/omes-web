@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](PROJECT_STATE.md)
 
-<!-- i18n-source-hash: sha256:d2151aa39defb47683ce1b100436be540cc686d731dad0583416ac9d578886d0 -->
+<!-- i18n-source-hash: sha256:2de251f00e7cda6bfbc2100c1c7b06eb3764c54dd26936ccaa0d77555205ba03 -->
 
 # AWCMS — Project State & Continuation
 
@@ -108,24 +108,40 @@ Model tata kelola dipakai-langsung/tanpa-repo-turunan (ADR-0034 §2/§3) **tidak
   endpoint HTTP kini menulis baris `awcms_audit_events` ke log tenant platform, sedangkan
   job tidak menulis apa pun, tak berubah dari biaya yang diterima ADR-0052.
 
+**Perubahan 20 Oktober 2026 — teknologi apa yang dipakai tiap permukaan produk (ADR-0146, Proposed):**
+
+- [ADR-0146](adr/0146-persona-apps-prefer-lynx-in-consumer-repos-astro-keeps-admin-and-public-web.id.md)
+  menyempurnakan ADR-0055 dan ADR-0070 (tidak men-supersede keduanya). **Setiap permukaan
+  admin dan setiap permukaan web publik tetap Astro**; **aplikasi persona** (pelanggan,
+  kurir, pengemudi, mitra, petugas gudang dan lapangan) **memilih LynxJS + ReactLynx** sebagai
+  _kandidat_, di **repo konsumennya sendiri**, sebagai klien kontrak API resmi. "Aplikasi"
+  didefinisikan oleh fungsi persona, bukan URL, perangkat, atau kemampuan dipasang; Lynx for
+  Web memerlukan proof of concept yang lulus; tidak ada aplikasi Lynx dirilis sebelum gerbang
+  PoC (Android/iOS/HarmonyOS/Web + Bun) tercatat. Status **Proposed** sampai ditinjau
+  maintainer. **Tidak ada yang berkaitan dengan Lynx di repo ini dan
+  `tests/product-surface-policy.test.ts` gagal bila ada yang muncul** (dependensi `@lynx-js/*`,
+  impor di `src/`, `lynx.config.*`); tabel permukaan dan pengklasifikasinya adalah
+  `scripts/lib/product-surface-policy.ts`. Pekerjaan khusus konsumen hidup di repo konsumen
+  (mis. `ahliweb/awcms-one#445`).
+
 ## 2. Inventori ringkas
 
 <!-- project-state-inventory:mulai -->
 
 <!-- Dihasilkan `bun run project-state:inventory:generate`. JANGAN diedit tangan; gerbangnya `bun run project-state:inventory:check`. -->
 
-| Aspek                              | Nilai (ter-generate)                                                                  | Sumber kebenaran                                                                        |
-| ---------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Versi                              | **10.3.0**                                                                            | `package.json`                                                                          |
-| Changeset menunggu (per tipe bump) | _jalankan perintah di kolom kanan_                                                    | `grep -h '^"awcms":' .changeset/*.md \| sort \| uniq -c`                                |
-| Commit sejak rilis terakhir        | _jalankan perintah di kolom kanan_                                                    | `git rev-list --count v10.3.0..HEAD`                                                    |
-| Modul base                         | **26** (lihat daftar di ARCHITECTURE.md)                                              | `src/modules/index.ts`                                                                  |
-| Migrasi                            | **201** (`sql/001`–`934`)                                                             | `ls sql/`                                                                               |
-| ADR                                | **0000**–**0124** (`0000` = template; status ADR tertinggi: **Accepted**)             | `ls docs/adr/`                                                                          |
-| Layar admin                        | **82** berkas `.astro` di `src/pages/admin/`; **0 dari 26** modul tanpa `navigation:` | `find src/pages/admin -name '*.astro'`, `grep -L 'navigation:' src/modules/*/module.ts` |
-| Berkas `.astro`                    | **97** (50.594 baris) — soal typecheck lihat §6                                       | `find src -name '*.astro'`                                                              |
-| Gerbang                            | **61** di rantai `bun run check`                                                      | `scripts.check` di `package.json`, dipisah pada `&&`                                    |
-| Kontrak                            | OpenAPI modular per-modul + AsyncAPI; `MODULE_CONTRACT_VERSION` **4.2.0**             | `openapi/`, `asyncapi/`, `_shared/module-contract.ts`                                   |
+| Aspek                              | Nilai (ter-generate)                                                                                                                | Sumber kebenaran                                                                        |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Versi                              | **10.12.0**                                                                                                                         | `package.json`                                                                          |
+| Changeset menunggu (per tipe bump) | _jalankan perintah di kolom kanan_                                                                                                  | `grep -h '^"awcms":' .changeset/*.md \| sort \| uniq -c`                                |
+| Commit sejak rilis terakhir        | _jalankan perintah di kolom kanan_                                                                                                  | `git rev-list --count v10.12.0..HEAD`                                                   |
+| Modul base                         | **41** (lihat daftar di ARCHITECTURE.md)                                                                                            | `src/modules/index.ts`                                                                  |
+| Migrasi                            | **327** (`sql/001`–`935`)                                                                                                           | `ls sql/`                                                                               |
+| ADR                                | **0000**–**0172** (`0000` = template; status ADR tertinggi: **Accepted**)                                                           | `ls docs/adr/`                                                                          |
+| Layar admin                        | **114** berkas `.astro` di `src/pages/admin/`; **2 dari 41** modul tanpa `navigation:` (`social-publishing`, `telegram-engagement`) | `find src/pages/admin -name '*.astro'`, `grep -L 'navigation:' src/modules/*/module.ts` |
+| Berkas `.astro`                    | **137** (79.381 baris) — soal typecheck lihat §6                                                                                    | `find src -name '*.astro'`                                                              |
+| Gerbang                            | **74** di rantai `bun run check`                                                                                                    | `scripts.check` di `package.json`, dipisah pada `&&`                                    |
+| Kontrak                            | OpenAPI modular per-modul + AsyncAPI; `MODULE_CONTRACT_VERSION` **4.9.0**                                                           | `openapi/`, `asyncapi/`, `_shared/module-contract.ts`                                   |
 
 <!-- project-state-inventory:selesai -->
 
@@ -202,7 +218,7 @@ dirintis langsung di sini setelah pembekuan ADR-0047.)
 
 ## 3. Yang sudah selesai (jangan dibangun ulang)
 
-- **26 modul** terdaftar dengan RLS `FORCE`, pemisahan role DB
+- **40 modul** terdaftar dengan RLS `FORCE`, pemisahan role DB
   (`awcms_app`/`awcms_worker`/`awcms_setup`), admin SSR read+write (Issue #166/#171).
 - **Auth lanjutan**: MFA TOTP + session-assurance/step-up (`sql/024`), OIDC/SSO
   tenant-aware + SSRF guard + break-glass (`sql/025`/`026`), Turnstile bot protection
@@ -360,8 +376,8 @@ dirintis langsung di sini setelah pembekuan ADR-0047.)
     sesi administrator, dan tombolnya akan jadi kontrol yang tak bisa dipakai browser
     mana pun — kegagalannya terbaca sebagai bug, bukan salah kategori.
 
-- **Dua environment ter-deploy nyata** — produksi `awcms.ahlikoding.com`, staging
-  `awcms-staging.ahlikoding.com` (Coolify, host yang sama, DB & secret terpisah). Staging
+- **Dua environment ter-deploy nyata** — produksi `awcms.example.com`, staging
+  `awcms-staging.example.com` (Coolify, host yang sama, DB & secret terpisah). Staging
   ter-migrasi penuh (69 per 2026-07-26; repo kini memuat 90 migrasi — angka ini bergerak,
   verifikasi dengan `ls sql/`) dan berjalan sebagai role least-privilege terpisah. Rincian,
   termasuk jebakan "user Coolify itu superuser sehingga RLS inert", di
@@ -393,6 +409,321 @@ knowledge:check` (`graph:artifacts:check` + dry run `--check` sync wrapper)
   §Baseline/§Alur kerja Obsidian/§Keamanan dan privasi.
 
 ## 4. Backlog / langkah berikutnya
+
+- **KEPUTUSAN 22 NOVEMBER 2026 (K1-K14), DIDELEGASIKAN KE ORCHESTRATOR.**
+  Pemilik (ahliweb) mendelegasikan keputusan yang terbuka kepada orchestrator
+  dengan instruksi "pilihkan yang terbaik sesuai rekomendasi dan praktek
+  profesional, prioritas skalabilitas, performa dan security". Ini keputusan
+  agen di bawah delegasi itu, dicatat apa adanya, bukan keputusan yang
+  dibuat pemilik satu per satu. Perubahan status ADR: **ADR-0164 Diterima**
+  (sudah diimplementasikan dan digerbangi sejak #1361), **ADR-0165 Diterima**
+  (K1), **ADR-0163 Diterima** (K5), **ADR-0158 Diterima sebagai syarat** (K4).
+  **SENGAJA tidak diputuskan agen** (akuntabilitas hukum, tidak bisa
+  didelegasikan): (a) persetujuan DPIA payroll fase 3 (#976; pengendali data
+  menandatangani, UU PDP; agen hanya menyusun draf), dan (b) teks pengakuan
+  risiko StarSender (ADR-0158 Q4; pemilik atau penasihat hukum yang menyetujui,
+  teks dikirim dengan `approval: null`). Hanya dokumen; tanpa migrasi. Keputusan:
+  K1 (#1321, ADR-0165 Q1) opsi 0 menjadi keputusan tetap dan #1321 ditutup;
+  opsi 2 (`SECURITY DEFINER`) pra-disetujui begitu korpus publik tenant terbesar
+  melebihi 100.000 dokumen atau p95 pencarian publik melebihi 50 ms di produksi,
+  dengan gerbangnya dan review keamanan (dilacak di #1433); opsi 3 (`LEAKPROOF`)
+  ditolak permanen.
+  K2 (#1215, squatting external_id) A + C, B ditolak: ADR-0170 akan
+  mengamandemen I1 ADR-0148 menjadi "unik per id terverifikasi"; klaim `pending`
+  ganda diterima per tenant tanpa oracle, yang pertama terverifikasi menang
+  (indeks unik parsial, race-safe) dan yang kalah mendapat 409 saat verifikasi;
+  provider tanpa verifikasi (StarSender) tetap memegang klaim plus jalur
+  sengketa C (platform-scoped, step-up, audit, tidak di-seed ke role tenant);
+  M1 dan M3 sudah diperbaiki oleh PR #1218/#1219 (diverifikasi ulang 22 Nov
+  dengan mutasi: jumlah baris decision log satu GET tetap paling banyak 6 untuk
+  4 maupun 24 koneksi).
+  K3 (#1095) rute mutasi payroll mengembalikan bentuk ber-masking (nilai penuh
+  hanya dari endpoint baca yang diaudit); `payroll:catalog-boundary:check`
+  dijadwalkan harian terhadap DB terpasang dengan role khusus minimal (CONNECT
+  plus katalog, tanpa SELECT tabel), operator menyediakan kredensial, dan
+  `PAYROLL_EXPECTED_OWNERS` wajib di split-role; arah allow-list diterima sebagai
+  isu terpisah.
+  K4 (#1142, ADR-0158) Q1 sampai Q3 ya; Q4 draf agen menunggu pemilik atau
+  penasihat hukum; adapter tetap OFF, produksi hanya setelah Q4 plus checklist
+  runbook bagian 6 dengan perangkat uji; Meta Cloud API resmi (#1143)
+  didahulukan.
+  K5 (ADR-0163) Q1 manusia pemilik kredensial mesin (satu pemilik bernama; pemilik
+  dinonaktifkan = kredensial dicabut), Q2 agen tidak boleh mengusulkan
+  `rollback` atau restore backup, Q3 kuorum dua untuk usulan yang mengganggu
+  (`stop`, `restart`, `update`) dan satu penyetuju untuk `status`/`preflight`/
+  `backup`/`start`, Q4 kedaluwarsa 24 jam, fail-closed; D7 butuh perubahan
+  kontrak di `ahliweb/omes` (di luar repo ini).
+  K6 (ADR-0164) Diterima.
+  K7 (#1391-#1395) buka blokir #1391, lalu #1392, lalu #1393 dan #1395, berurutan
+  setelah #1390 merge; #1394 tetap diblokir sampai ada konsumen (awcms-astro)
+  yang meminta fixture terpatok.
+  K8 (#1405-#1407) ADR-0168 direview `awcms-security-auditor` setelah #1417
+  merge, lalu Diterima, lalu #1405 dibangun; #1406 lanjut (ADR native OIDC +
+  PKCE, refresh berotasi dengan deteksi reuse); #1407 setelah #1405.
+  K9 (#1353) lanjut: seam off-by-default, fail-closed, Turnstile yang sudah ada
+  sebagai provider pertama di belakangnya, registrasi lewat deskriptor; rate
+  limit tetap kontrol utama.
+  K10 (#1356) lanjut bertahap, satu child issue per item, urut frekuensi konflik
+  sync; deskriptor hanya boleh MENAMBAH ekspektasi di bawah plafon pusat, dan
+  deny-list global tetap pusat; item privilege DB terakhir, dengan review
+  keamanan.
+  K11 (sosial S1-S4) S1 A (Hermes pengusul, ADR dulu); S2 A (bekukan DM Meta di
+  Hermes, inbound di awcms, WABA pindah setelah #1143 terbukti); S3 A (Instagram,
+  lalu Telegram channel, lalu Threads, lalu YouTube/TikTok); S4 B (app Meta baru
+  khusus publikasi, terpisah). Syarat admisi #1145 (retensi bukti, role DB
+  khusus worker, review jalur kredensial) mendahului konektor mana pun keluar
+  dari flag.
+  K12 (#1171) diprioritaskan demi skalabilitas: fan-out lintas-instance lewat
+  PostgreSQL LISTEN/NOTIFY (tanpa layanan baru), payload hanya id/topik tanpa
+  PII, uji race multi-instance.
+  K13 (kegiatan manusia) #976 agen menyusun draf DPIA dan pemilik
+  menandatangani; #968 separuh generik diotomasi (gladi restore di DB sekali
+  pakai), drill produksi oleh operator; #1283 harness plus baseline lokal,
+  baseline mirip-produksi menunggu #1281; #1150 agen menulis dokumen dari
+  dokumentasi resmi LinkedIn, review hukum oleh pemilik; #1159 verifikasi live
+  butuh kredensial dan kirim uji oleh operator.
+  K14 (lainnya) #1185 dikerjakan (uji konsumen terhadap kontrak terpatok di repo
+  ini); #1186 setelah implementasi ADR-0163; CRM #1164-#1166 setelah gelombang 2;
+  #1173 tetap terbuka sebagai tugas berulang bulanan. Gelombang: G1 adalah PR
+  keputusan ini, #1095 masking plus job harian, dan fan-out #1171;
+  G2 dan G3 mengikuti urutan di atas.
+
+- **KEPUTUSAN 22 NOVEMBER 2026 (K16): ADR-0168 (passkey, WebAuthn) DITERIMA
+  DENGAN AMANDEMEN (#1405, #1406, #1407).** Melaksanakan K8: pemilik
+  mendelegasikan keputusan ke orchestrator, diambil setelah tinjauan
+  `awcms-security-auditor` atas `origin/main` pada `16c8ebcd` (tidak ada temuan
+  Critical; lima temuan High yang mengubah model data atau batas otorisasi,
+  sehingga kini normatif di ADR). Hanya dokumen; tanpa migrasi. A1 kode
+  pemulihan menjadi milik principal dan tak bergantung jenis faktor (hari ini
+  `sql/114` mengikatnya ke faktor TOTP). A2 `awcms_sessions` mencatat
+  `stepped_up_method` dan `stepped_up_passkey_id`, dan masa tenang pemulihan
+  dievaluasi di gerbang. A3 reset passkey ber-scope platform bila sasaran punya
+  identitas di tenant lain, dengan maker/checker wajib. A4 passkey sebagai
+  faktor pertama tunduk pada `password_login_disabled`/penegakan SSO di
+  `evaluateTenantEntry`. A5 `/login`, `/admin/*`, dan endpoint upacara hanya
+  dilayani di host `APP_URL` (hari ini `src/middleware.ts` tak punya gerbang
+  host). A6 sepuluh pemeriksaan verifier normatif, `attStmt` tak pernah
+  dipercaya. A7 compare-and-set counter atomik, tanpa "admin menghapus tanda".
+  A8 passkey adalah faktor aktif di setiap tempat faktor dibaca. A9 TTL
+  challenge 300 dtk, tanpa passwordless di rilis pertama (Q3). A10 gerbang
+  go/no-go S1 G1 sampai G7; **S3 dan seterusnya diblokir sampai S1
+  meluluskannya**, NO-GO berarti opsi B lewat ADR dependensinya sendiri. A11
+  model ancaman, analisis privasi, dan matriks izin sebelum Definition of
+  Ready. Semuanya di balik `AUTH_PASSKEY_ENABLED=false`. Q1 sampai Q9 dijawab di
+  ADR. #1406 tidak boleh bersandar pada passkey untuk pengikatan perangkat.
+  Berikutnya: S1 (spike verifier murni) beserta gerbangnya.
+
+- **`email:senders:verify` DIJADWALKAN — 14 November 2026 (#1160, ADR-0162).**
+  Melaksanakan keputusan pemilik 11 November 2026 (entri ADR-0159 di bawah).
+  Job kini ada di crontab ter-generate per jam (`0 * * * *`), sebagai job
+  `awcms_app` terjadwal ketiga setelah ADR-0147 dan ADR-0160; ia tetap no-op
+  kecuali `EMAIL_SENDER_ROUTING_ENABLED` bernilai `true`. Mekanisme pengecualian
+  bukan lagi set tulisan tangan di dalam dua tes: `APP_ROLE_SCHEDULED_EXCEPTIONS`
+  di `scripts/jobs-env-allowlist.ts` menamai tiap pengecualian beserta ADR dan
+  alasannya, dan `tests/jobs-app-role-exceptions.test.ts` menahannya pada
+  crontab dua arah (job berperan app yang tak terdaftar, atau entri basi,
+  memerah). Terbuka: ADR-0162 O1, memindahkan job ke role database khusus.
+  Tindakan operator: pasang ulang `ops/awcms-jobs.crontab` ter-generate; tanpa
+  migrasi.
+
+- **ADR-0160 DITERIMA — 11 November 2026 (#1164, PR #1275).** Pemilik
+  (ahliweb) menerima ADR-0160: modul `omnichannel_inbox` (proyeksi tanpa isi
+  yang dapat dibangun ulang atas envelope Telegram dan situs web, ditambah state
+  kerja staf: penugasan, tag, status, SLA first/next-response) diadmisi, dan
+  menyempurnakan ADR-0150 §1 dan N6 hanya untuk state kerja staf. Modul tetap
+  `experimental` dan MATI. Q2 (penugasan akun kanal untuk visibilitas), Q3
+  (siapa diberi tahu atas pelanggaran yang belum ditugaskan) dan Q4 (catatan
+  internal) tetap TERBUKA, dengan jawaban gagal-tertutup di kode. Audit keamanan
+  PR #1275 diselesaikan di PR yang sama: proyektor kini berjalan sebagai
+  `awcms_worker` dengan grant kolom yang sempit (H-1; sebelumnya setiap delivery
+  gagal "permission denied"), "tenant-wide" mensyaratkan grant tenant-wide
+  (M-1), pemeriksaan ulang penanggung jawab berotasi melewati batasnya (M-2),
+  dan probe audit masuk ke suite dengan mutannya terbunuh (M-3); L-1 sampai L-8
+  diperbaiki atau dicatat di PR.
+
+- **ADR-0159 DITERIMA — 11 November 2026 (#1165, PR #1266).** Pemilik
+  (ahliweb) menerima ADR-0159: `crm_follow_up` (tugas tindak lanjut staf
+  berbasis aturan berversi yang dipicu event `crm_leads`, sinyal berhenti yang
+  menang atas setiap balapan, notifikasi staf hanya lewat `WorkflowNotificationPort`
+  e-mail yang sudah ada) diadmisi. Modul tetap `experimental` dan MATI di ketiga
+  tingkat; pertanyaan terbuka O1-O6 tetap terbuka. Juga keputusan pemilik pada
+  hari yang sama: #1267 tetap menolak template berstatus FLAGGED dan pembatasan
+  WABA hanya dicabut oleh operator; `email:senders:verify` akan dijadwalkan (PR
+  lanjutan); #1152 ditutup dengan Reddit `unverified`.
+
+- **KEPUTUSAN PEMILIK OMNICHANNEL — 11 November 2026.** Empat keputusan yang
+  tertunda dijawab pemilik (ahliweb): (1) **ADR-0157 Diterima** — desain
+  `social_publishing` diakui; modul tetap `experimental` dan mati, dan konektor per
+  provider (#1146-#1149, #1151) serta publikasi channel Telegram (#1157) kini boleh
+  dibangun, masing-masing tetap memerlukan persetujuan aplikasi provider dan
+  tinjauan keamanan jalur kredensial/role DB sebelum keluar dari flag; (2) **#1231
+  M4, opsi (c)** — konsen marketing tetap tenant-wide tetapi mencatat brand
+  (business scope) tempat konsen itu dikumpulkan, dan kiriman marketing dari brand
+  lain ditolak kecuali ada konsen kedua; (3) **#1215 M-c disetujui** — akun kanal
+  mendapat `access_mode` eksplisit (default fail-closed) dan penghapusan owner
+  terakhir sebuah akun ditolak; (4) **ADR-0158 (StarSender) ditunda** — tetap
+  Diusulkan, adapter tetap mati, dan teks pengakuan risiko serta uji perangkat
+  nyata di runbook tetap langkah pemilik. Tidak diputuskan di putaran ini: DPIA
+  payroll fase 3 dan sign-off counsel (#976, memblokir #957-#962, #968).
+
+- **ANTREAN INTAKE KOMISI — 28 Oktober 2026: dibangun (#1189, ADR-0147; migrasi
+  `sql/316` + `sql/317`).** Consumer berbasis event (`awcms_worker`) kini dapat
+  melaporkan penjualan ke `hr_commission` tanpa hak apa pun atas buku besar
+  akrual: ia menyerahkan lewat port baru `commission_intake` 1.0.0 (satu `INSERT
+... ON CONFLICT DO NOTHING` ke `awcms_hr_commission_intents`, `INSERT` adalah
+  satu-satunya verb worker atasnya) dan job `hr-commission:intents:post`
+  (`awcms_app`, tiap menit; satu-satunya job terjadwal yang memegang
+  `DATABASE_URL`) mengklaim, memosting lewat satu inti posting, mengulang,
+  men-fail-kan racun, dan mem-purge baris selesai setelah 30 hari. Default-deny
+  per tenant (`commission_intake_enabled`, `hr_commission.intake.configure`);
+  permintaan yang ditolak dan gagal didaftar di `GET /api/v1/hr-commission/intake/
+exceptions` (`intake.read`). Batas payroll tidak bergeser:
+  `PAYROLL_ALLOWED_GRANTEES`, allow-list worker yang kosong, dan
+  `PAYROLL_CATALOG_EXEMPTIONS` tidak berubah (kedua tabel baru ada di
+  `PAYROLL_OWNED_NON_PAYROLL_TABLES`, yang bukan pengecualian). **Terbuka:** layar
+  admin untuk daftar pengecualian dan sakelar (kedua permission ada di
+  `NOT_YET_SCREENED`); konfirmasi pemilik atas bawaan retensi 30 hari; adapter
+  hilir `ahliweb/awcms-one#391`, yang tetap dorman sampai ini di-merge dan subtree
+  disinkronkan sebagai merge commit. Peta: README `hr_commission`.
+
+- **BUG HUNT IDENTITY_ACCESS — 16 Oktober 2026: 13 dari 15 grup perbaikan
+  masuk (#1057–#1069, docs #1070, pelacak #1055 ditutup); satu tindak lanjut
+  masih terbuka, #1056.** Bug hunt eksternal atas `src/modules/identity-access`
+  pada `78acbe8` mengonfirmasi 21 bug dan mengirim 15 grup perbaikan sebagai git
+  bundle. Bundle itu dibangun tanpa tsc, prettier, maupun Postgres, dan tes
+  regresinya memakai transaksi palsu. Pemeriksaan sebelum masuk:
+  - rebase ke main dan prettier, diterapkan per commit;
+  - `bun run check` penuh;
+  - terhadap Postgres 18.4, `tests/integration/` (2.025 lulus, 0 gagal) dan
+    17 suite DB lama (172 lulus, 0 gagal);
+  - review keamanan independen.
+
+  **Yang tidak masuk, dan alasannya:**
+  - **g03** (ganti kata sandi mencabut sesi lain sebelum epoch dinaikkan)
+    duplikat dari #1053 (#1035), yang sudah ada di main.
+  - **g07** (grant yang sudah lewat masa berlakunya memblokir pemberian ulang
+    role yang sama) **ditolak sebagai perbaikan**. Predikat pre-check-nya tidak
+    pernah sampai ke partial unique index `WHERE status = 'active'` (`sql/102`,
+    `sql/104`), jadi 409-nya tetap. Bug-nya sendiri nyata dan permanen, karena
+    tidak ada yang memindahkan baris `awcms_access_policies` ke `expired`. Opsi
+    dan rekomendasinya ada di #1056.
+
+  **Yang dikoreksi saat review:**
+  - g14 tidak terkompilasi: `savepoint` hanya ada di `Bun.TransactionSQL`.
+  - Changeset g08 kini memuat kueri upgrade untuk policy DSL tersimpan yang
+    memakai date-time tanpa offset. Policy seperti itu gagal-tertutup (deny)
+    setelah upgrade.
+
+  **Belum pernah diperiksa:** sekitar 60 dugaan berperingkat lebih rendah dari
+  bug hunt yang sama tidak pernah diberikan ke prover. Laporan bug hunt tidak ada
+  di repo, jadi contoh-contoh ini dicatat di sini agar tidak hilang:
+  - `evaluateAccess` melewati pemeriksaan scope saat field scope-nya cacat,
+    sehingga gagal-terbuka.
+  - `planEntitlementBackfill` memberi entitlement saat tanggalnya tidak valid.
+  - `isPasswordLoginDisabledForIdentity` mengabaikan `sso_required`.
+  - `validateForgotIdentifierInput` mengembalikan identifier tanpa di-trim.
+  - `revokeDelegatedAccess` membiarkan policy role tetap aktif.
+
+  Perlakukan masing-masing sebagai petunjuk, bukan temuan: cocokkan dulu dengan
+  kode dan tulis tes berbasis DB yang gagal sebelum memperbaikinya.
+
+- **PEMBANGUNAN BOOKING — irisan #937 sampai #941 dan #1012 (route buat/lepas
+  blok, `sql/240`/`sql/241`) sudah masuk; berikutnya #942
+  (layar admin, yang membuat modul bisa keluar dari `experimental`).** #937 skema (`sql/180`, `sql/181`), #938 availability
+  dan jadwal (`sql/186`), #939 alokator slot, hold dengan kedaluwarsa, dan
+  rekonsiliasi (`sql/200`: `booking:holds:expire` berjalan sebagai `awcms_worker`
+  lewat sapuan SECURITY DEFINER sempit), #940 stay dan malam terblokir lewat
+  alokator yang sama (`sql/204`), #941 route reservasi (`POST/GET /reservations`,
+  `confirm`, `cancel`, `reschedule`, `check-in`, `check-out`, `no-show`) dengan
+  `Idempotency-Key`, `override` berisiko tinggi sebagai pemeriksaan independen,
+  `BookingPort`, sembilan event pada dokumen AsyncAPI live, dan bawaan AMAN untuk
+  batas hold (5 per pelanggan, 500 per tenant; `NULL` di settings tak lagi
+  berarti tak terbatas). Dua migrasi kecil: `sql/208` (foreign key
+  `superseded_by_id` menjadi dapat ditangguhkan agar reschedule bisa
+  menggantikan reservasi lama sebelum penggantinya ada) dan `sql/209` (satu
+  fungsi fakta event, dan sapuan yang mengembalikan yang dikedaluwarsakannya agar
+  worker bisa menerbitkan `expired`). Peta dari paket ke kode ada di
+  [`awcms/booking.md`](awcms/booking.id.md) §13. Yang harus diketahui penerus:
+  (1) `placeHold` adalah klaim, `createReservation` / `transitionReservation` /
+  `rescheduleReservation` adalah transisinya, dan penolakan adalah nilai yang
+  dikembalikan yang harus dikembalikan SEBELUM menulis apa pun (`withTenant`
+  meng-commit 4xx yang dikembalikan); (2) kebenaran tak pernah bergantung pada
+  job `booking:holds:expire` (reklamasi malas menutup setiap klaim); (3) setiap
+  jalur pembuat hold (`extend` kelak, seri) harus mengambil kunci batas per tenant
+  sebelum menghitung; (4) bukti konkurensi adalah `booking-concurrency` /
+  `booking-stay` (lewat `placeHold`), dan `booking-reservation` /
+  `booking-reservation-api` (lewat transisi dan route sungguhan); (5) belum
+  dibangun: `extend`, route laporan dan rekonsiliasi,
+  `staff_assignments` (T8), proyeksi reporting.
+
+- **AW BUSINESS PLATFORM WAVE A — 8 Oktober 2026 (v10.7.0): #915–#918 selesai
+  di hulu, pada hari yang sama ADR-0040 hilir diterima (awcms-one#335, O0).**
+
+  Empat admission, semuanya dokumen kecuali ADR-0134: ADR-0131 booking (#927,
+  `docs/awcms/booking.md`), ADR-0132 keluarga hr_payroll (#928,
+  `docs/awcms/hr-payroll.md`), ADR-0133 `whatsapp_delivery` generik (#925),
+  ADR-0134 consumer domain-event yang dideklarasikan di descriptor (#926, kode),
+  dan kontrak lintas-domain (#929, `docs/awcms/cross-domain-contracts.md` + 22
+  event provisional di `asyncapi/provisional/`, digerbangi
+  `asyncapi:provisional:check`). **Belum ada kode modul, migrasi, maupun path
+  OpenAPI/AsyncAPI hidup untuk booking, hr, atau WhatsApp.** PR fase 1 setiap
+  modul membuat berkas `_shared/ports`-nya dan memindahkan event-nya dari berkas
+  provisional ke kontrak hidup (gerbang memaksa "tepat di satu tempat").
+
+  **Keputusan pemilik (dijawab 2026-10-10 di DoR awcms-one).** Dicatat di
+  pack tempat ia mengikat: booking O8 dan O12 (hold tidak dihitung dalam
+  occupancy; commerce tetap otoritas pelanggan, sehingga tanpa
+  `customer_profile_id`); hr O4 (profil Indonesia milik konsumen), O6 (geolokasi saja, mati secara default; diputuskan ADR-0138 sebagai bukti berupa verdict saja, implementasi #970) dan O7 (SoD dapat dikonfigurasi per tenant, diputuskan ADR-0136 termasuk sub-pertanyaan O7a, penegakan di #957; payroll juga digerbangi enkripsi rekening payout, diputuskan ADR-0137, serta review keamanan dan hukum #956). Delivery O10/O11: adaptor Telegram diterima hanya untuk notifikasi ops/staf oleh ADR-0140 (#964; diimplementasikan #965 sebagai modul `telegram_delivery`, tidak aktif di balik `TELEGRAM_ENABLED`, di atas helper enkripsi field ADR-0137); orkestrasi lintas kanal tidak diterima (ADR-0139, dengan pemicu pembukaan ulang). O2 booking (vertikal pertama hotel / vila / rental) terjawab dan memasukkan menginap berbasis hari ke v1 lewat ADR-0135 (Issue #931); O1, O3, O5, dan O9 belum direkonsiliasi ke pack. Baca tabel
+  pertanyaan terbuka pack sebelum menulis migrasi.
+
+  **Dua hal sebelum menyentuh registry consumer (#926).** Consumer berjalan
+  apa pun `status` modulnya: draf awal yang melewati modul `disabled`
+  menelantarkan delivery tertunda, merusak replay, dan menghilangkan event,
+  lalu dihapus setelah review keamanan. Registry dibangun ulang setiap
+  panggilan (tanpa cache berbasis identitas array). Gerbang CI adalah penjaga
+  utama terhadap komposisi rusak; throw runtime di dalam transaksi produsen
+  hanya cadangan (tidak ada jalur validasi saat boot). Tindak lanjut: kategori
+  e-mail yang dideklarasikan di descriptor.
+
+- **PUTARAN ISSUE — 8 Oktober 2026 (v10.6.0): dua perbaikan, satu pemblokir
+  yang ditemukan di jalan, dan empat issue desain yang sengaja tidak dimulai.**
+
+  **Selesai.** #913 (`InventoryLedgerPort.listBalances`, #919). Keyset-nya
+  ditulis sebagai `(location_id, item_type, item_ref) > (…)` TANPA SYARAT,
+  dengan sentinel `('', '')` bila tak ada cursor, alih-alih pola repo yang biasa
+  `(after IS NULL OR …)`. Di bawah generic prepared plan, bentuk ber-OR itu
+  menjadi Filter, sehingga tiap halaman menelusuri ulang baris-baris lokasi yang
+  sudah lewat (diverifikasi dengan `plan_cache_mode = force_generic_plan`).
+  Bentuk sentinel menjadi Index Cond pada primary key.
+  `inventory-balance-directory.ts` masih memakai bentuk ber-OR; mengonversinya
+  adalah opsi terbuka, bukan cacat. #914 (#922): rollback idn-admin-regions tidak
+  punya masalah perbandingan yang perlu "tie-breaker". Filter ketat
+  `activated_at < active.activated_at` itulah cacatnya. `now()` adalah awal
+  transaksi, sehingga baris aktif bisa tercap sama dengan ATAU LEBIH AWAL dari
+  baris yang digantikannya. Rollback kini mengambil baris superseded terbaru
+  menurut `(activated_at, id)`, tanpa perbandingan. #920 (#921): tiga advisory
+  transitif baru (sharp, shell-quote [critical], source-map-js) memerahkan
+  `deps:audit:check` di `main` dan memblokir setiap PR. Ditutup lewat
+  `overrides`.
+
+  **DIGANTIKAN pada hari yang sama (lihat entri Wave A di atas): TIDAK dimulai, sengaja: #915 booking, #916 hr_payroll, #917 delivery,
+  #918 registrasi consumer (awcms-one#280 Wave A).** Setiap issue bergerbang
+  "tidak sebelum pemilik hilir menerima ADR-0040". Per 8 Oktober 2026, ADR-0040
+  awcms-one masih `Diusulkan`. Cek ulang statusnya sebelum mengambil salah
+  satunya. Butir 1 #918 disebut bisa dimulai mandiri, tetapi issue-nya membawa
+  gerbang yang sama.
+
+- **PROCUREMENT (#888, ADR-0128) — tindak lanjut yang dicatat audit keamanannya.**
+  Sengaja belum dikerjakan, masing-masing beralasan: (1) **step-up dan rate limit
+  pada `suppliers.reveal`** (diaudit dan `no-store`, tetapi pemegangnya dapat
+  mengenumerasi secepat API); (2) **izin lebih ketat untuk referensi
+  pembayaran/kontak**, dan **soft-delete identifier** (penghapusan kini
+  `DELETE` keras yang diaudit); (3) **hash berkunci dan enkripsi at-rest untuk
+  `normalized_value`** (hash-nya yang tanpa kunci milik bersama
+  `profile_identity`; butuh keputusan manajemen kunci untuk keduanya); (4)
+  **gerbang persetujuan berbasis mode/kuantitas** (ambang berbasis biaya dan
+  hanya mencakup `receive`/`supplier_return`); (5) **idempotensi terikat aktor di
+  `inventory`** (procurement sudah mengikatnya).
 
 - **PUTARAN DEPENDENSI & ANTREAN MERGE — 24 September 2026: sapuan dependensi
   yang menemukan pelanggaran privilese HIDUP di `main`, dan dua bump yang
@@ -2331,7 +2662,7 @@ to the database.`
   PUTARAN CUTOVER di bawah ditutup dengan "yang tersisa pada #599 bukan kode —
   menjalankan job-nya butuh `.htaccess` legacy dan ekspor sitemap, yang tidak
   ada di kedua repo". Paruh pertamanya kini TIDAK berlaku lagi. Berkasnya ada di
-  `/home/data/dev_php/seputarborneo.com/.htaccess`, salinan kerja situs legacy
+  `<legacy-working-copy>/.htaccess`, salinan kerja situs legacy
   yang duduk BERSEBELAHAN dengan repo ini, dan membacanya menggerakkan #599
   tanpa menggerakkan satu baris kode aplikasi pun.
 
@@ -4131,7 +4462,7 @@ offsetSuffix)` bersama. **Salinannya dua puluh SATU, bukan dua puluh**: tiga lag
 
   ### P0 — sedang menyebabkan kehilangan senyap SEKARANG
   1. **31 dari 32 target job TIDAK PERNAH berjalan di produksi.** `crontab -l` di
-     `dinkes-prod` hanya memuat satu: `email:dispatch` tiap 5 menit. Ini BUKAN
+     host produksi hanya memuat satu: `email:dispatch` tiap 5 menit. Ini BUKAN
      pengulangan catatan "image produksi tak bisa menjalankan job" — mitigasi
      `run-job.sh` sudah ada dan bekerja; yang tidak ada adalah **jadwalnya**.
 
@@ -4159,14 +4490,14 @@ offsetSuffix)` bersama. **Salinannya dua puluh SATU, bukan dua puluh**: tiga lag
   3. **NOL backup terjadwal.** `scheduled_database_backups` Coolify kosong; tiap
      backup yang ada diambil tangan (yang terbaru: `awcms-pre-128-20260814`,
      diverifikasi `pg_restore -l`, 1.549 objek). Host ini SUDAH punya polanya
-     untuk `hermes`: backup harian + push ke maxio + verifikasi mingguan. Salin
+     untuk layanan lain: backup harian + push off-host + verifikasi mingguan. Salin
      pola itu untuk `awcms`, termasuk **uji restore**, karena backup yang tak
      pernah dipulihkan adalah dugaan, bukan cadangan.
 
   ### P1 — cacat yang KELUARANNYA sudah salah di produksi
   4. **`url.origin` aplikasi memakai skema `http` di situs `https`, dan itu
      BOCOR ke keluaran.** Terverifikasi: `curl https://…/blog/ahliweb/feed.xml`
-     mengembalikan `<link>http://awcms.ahlikoding.com/…</link>` untuk tiap entri.
+     mengembalikan `<link>http://awcms.example.com/…</link>` untuk tiap entri.
 
      > **KOREKSI (15 Agu 2026) — buktinya salah, dan angkanya juga.** Putaran ini
      > semula menyimpulkan bahwa canonical HTML "kebetulan benar (`https`) karena
@@ -4278,7 +4609,7 @@ must-revalidate` untuk browser. **Jangan** menyimpulkan cache mati dari
       terstruktur JSON, `setLogSink` tersedia sebagai titik ekstensi — tetapi
       tidak ada sink yang dikonfigurasi, jadi log berhenti di stdout container
       dan LENYAP saat tiap deploy mengganti container. Kirim keluar host (host
-      ini sudah melakukannya untuk `hermes`).
+      ini sudah melakukannya untuk layanan lain).
 
   15. **Tidak ada alarm laju-error, dan itu terbukti mahal.** Pengalih bahasa
       menjawab 403 untuk SETIAP pengguna selama berjam-jam dan tidak ada yang
@@ -4322,7 +4653,7 @@ must-revalidate` untuk browser. **Jangan** menyimpulkan cache mati dari
   semuanya terverifikasi:
 
   1. `awcms_tenant_domains` hanya punya SATU baris, dan itu host LAIN
-     (`coba.ahlikoding.com`), `is_primary = false`, `status =
+     (`coba.example.com`), `is_primary = false`, `status =
 pending_verification`.
   2. Maka `resolveTenantPrimaryHost` mengembalikan `null`, dan
      `sitemap.xml`/`feed.xml`/`rss.xml` **404 sesuai desain** (fail-closed, tak
@@ -4544,7 +4875,7 @@ Accept-Language` membatasi fan-out pada dua tetapi tak bisa melihat klik
 
   **Mitigasi yang dipasang hari ini (host, BUKAN di repo):** image kedua
   `awcms-jobs:<versi>` dibangun dari sumber yang sama (`scripts/` + `src/` +
-  `sql/`), plus `/home/admin1/awcms-jobs/run-job.sh` yang membaca env dari
+  `sql/`), plus `<jobs-dir>/run-job.sh` yang membaca env dari
   container app yang SEDANG berjalan (nama container berubah tiap deploy, jadi
   ia di-resolve bukan di-hardcode) dan menjalankan target apa pun di jaringan
   `coolify`. Cron pertama yang memakainya: `*/5` `email:dispatch`.
@@ -4559,7 +4890,7 @@ awcms-jobs, repository does not exist`. Jadi bukan hasil basi yang
   menyesatkan, melainkan cron yang mati keras — lebih berisik, dan itu
   keberuntungan.
 
-  Konteks build-nya (direktori biasa di `/home/admin1/awcms-jobs/`) selamat
+  Konteks build-nya (direktori biasa di `<jobs-dir>/`) selamat
   dari prune, jadi `run-job.sh` kini **membangun ulang image sendiri saat
   hilang** alih-alih bergantung pada seseorang yang ingat. Rebuild ~55 detik,
   dan cron `*/5` menyerapnya tanpa terlihat.
@@ -4571,7 +4902,7 @@ awcms-jobs, repository does not exist`. Jadi bukan hasil basi yang
   benar-benar diam-diam. Perbaikan yang benar adalah stage `jobs` di
   `Dockerfile.production` yang diterbitkan `release.yml` bersama image
   runtime, sehingga versi job dan versi app tidak BISA menyimpang. Sampai itu
-  ada, **segarkan konteks `/home/admin1/awcms-jobs/` setiap rilis** — langkah
+  ada, **segarkan konteks `<jobs-dir>/` setiap rilis** — langkah
   ini tertulis di skill `awcms-deploy`.
 
 - **PUTARAN 14 Agustus 2026 (ketiga puluh) — rilis v9.0.0, dan empat dokumen
@@ -5546,7 +5877,7 @@ origin/main` pada PR bertumpuk akan konflik — yang benar
   [ADR-0083](adr/0083-this-template-deploys-to-one-environment.md).
 
   **Repo ini punya tepat satu deployment hidup: production di
-  `awcms.ahlikoding.com`.** Tidak ada staging — bukan hanya "tidak punya
+  `awcms.example.com`.** Tidak ada staging — bukan hanya "tidak punya
   sendiri": profilnya pun sudah tidak ada, lihat dua paragraf berikutnya.
   Alasannya diberikan pemilik dan dituliskan utuh di ADR: repo ini **template**;
   deployment hidupnya menunjukkan dan memvalidasi template, bukan melayani
@@ -5635,11 +5966,11 @@ origin/main` pada PR bertumpuk akan konflik — yang benar
   mode verify-only). Itu mitigasi, **bukan pengganti setara**.
 
   **Infrastruktur: SELESAI 11 Agustus 2026, v8.0.0 hidup di produksi.**
-  Diverifikasi, bukan diklaim: `https://awcms.ahlikoding.com/api/v1/health`
+  Diverifikasi, bukan diklaim: `https://awcms.example.com/api/v1/health`
   menjawab `moduleCount: 22` (v7.0.0 menjawab 21), `/` menjawab **200**
   (halaman landing, bukan 404 lagi), tag image container
   `1d9534f1717282440376263f8e18c8b812a8b997` = commit rilis `v8.0.0` persis, dan
-  `awcms-staging.ahlikoding.com` kini **503** karena tak ada lagi router yang
+  `awcms-staging.example.com` kini **503** karena tak ada lagi router yang
   menyebutnya. `awcms_app` diperiksa `rolsuper=f, rolbypassrls=f`, jadi FORCE RLS
   di 124 tabel benar-benar berlaku.
 
@@ -5663,7 +5994,7 @@ origin/main` pada PR bertumpuk akan konflik — yang benar
 
   **Backup diambil dan DIVERIFIKASI lebih dulu, sebelum apa pun dihapus:**
 
-  - berkas `/home/admin1/backups/awcms/awcms-preprod-20260811-090628.dump`
+  - berkas `<backup-dir>/awcms-preprod-20260811-090628.dump`
   - sha256 `08f677c5f13d7386c77dd41841090b60f95159550bdab3e90b7bfb6353a0bd68`
   - **di-restore-drill ke database scratch** (`awcms_tenants` = 1 baris terbaca
     dari hasil restore) — bukan sekadar `pg_dump` yang exit 0.
@@ -5675,7 +6006,7 @@ origin/main` pada PR bertumpuk akan konflik — yang benar
   melepaskan latihan pra-produksi untuk migrasi, sehingga backup yang TERBUKTI
   bisa di-restore adalah satu-satunya jaring yang tersisa — dan jaring yang
   belum pernah ditarik bukan jaring. Ia juga satu-satunya salinan data yang
-  pernah dilayani `awcms.ahlikoding.com` selama periode putaran keenam,
+  pernah dilayani `awcms.example.com` selama periode putaran keenam,
   ketika domain produksi berjalan di atas database staging.
 
   **Jebakan yang dibuat sendiri saat membongkar, dan cara ia ketahuan.**
@@ -5691,8 +6022,8 @@ origin/main` pada PR bertumpuk akan konflik — yang benar
 
   **DUA sisa staging yang TIDAK bisa/tidak boleh dihapus, dan alasannya:**
 
-  1. **Record DNS `awcms-staging.ahlikoding.com` masih ada.** Token Cloudflare di
-     host hanya ber-scope zona `dinkes.top`, jadi zona `ahlikoding.com` di luar
+  1. **Record DNS `awcms-staging.example.com` masih ada.** Token Cloudflare di
+     host hanya ber-scope zona DNS lain, jadi zona produksi di luar
      jangkauan. Hostname-nya sendiri sudah mati (503, tak ada router). Hapus
      record-nya secara manual untuk menuntaskan.
   2. **Role Postgres `awcms_staging` sengaja DIPERTAHANKAN.** Ia adalah
@@ -5704,7 +6035,7 @@ origin/main` pada PR bertumpuk akan konflik — yang benar
 
   **Titik-lanjut.** Verifikasi produksi selalu kepada
   `applications`/`standalone_postgresqls` Coolify, **bukan kepada `curl`** —
-  pelajaran putaran keenam yang menyesatkan berjam-jam: `https://awcms.ahlikoding.com`
+  pelajaran putaran keenam yang menyesatkan berjam-jam: `https://awcms.example.com`
   menjawab 200 dan sehat sepanjang waktu produksi tidak ada. Job
   `sign-attest-publish` v8.0.0 menunggu approval maintainer di environment
   `release`; image-nya sendiri sudah terbit karena job `build` mendahului
@@ -5717,10 +6048,10 @@ origin/main` pada PR bertumpuk akan konflik — yang benar
 
   **Temuan terbesar tidak ada di repo ini.** Environment **produksi awcms sudah
   tidak ada**: tabel `applications` Coolify tak punya baris untuk
-  `got4etcblum9kowdv4mrixqo` (bukan soft-delete — barisnya hilang), dan
+  `<app-uuid>` (bukan soft-delete — barisnya hilang), dan
   `standalone_postgresqls` tak punya database produksi, hanya `awcms_staging`.
   Sementara itu `awcms-staging-varnish` memasang rule Traefik
-  ``Host(`awcms-staging.ahlikoding.com`) || Host(`awcms.ahlikoding.com`)`` —
+  ``Host(`awcms-staging.example.com`) || Host(`awcms.example.com`)`` —
   jadi **domain produksi dilayani staging, memakai database staging**
   (`APP_ENV=staging`). Yang berjalan adalah commit rilis v7.0.0 (`ea25fff6`),
   **90 commit di belakang HEAD**; image v7.0.1 ter-build tapi tak pernah
@@ -6146,7 +6477,7 @@ scope_id = tenant_id)`. Ini jawaban atas batas yang ADR-0080 tulis
      menolak setiap sesi yang tidak sedang `aal2`, dan orang tanpa faktor
      terdaftar tak akan pernah bisa mencapainya — tanpa syarat, setiap pengguna
      tanpa MFA permanen tak bisa mengganti passwordnya, dan yang paling butuh
-     justru yang baru tahu passwordnya bocor. Jebakan ADR-0058 §E berbaju lain.
+     justru yang baru tahu passwordnya bocor. Jebakan ADR-0141 §4 berbaju lain.
      Mutasi `if (mfa.enabled)` → `if (true)` memerahkan 4 test.
 
   **Temuan tentang #430 yang mengubah nilainya.** Mitigasi sementara yang
@@ -6398,7 +6729,7 @@ scope_id = tenant_id)`. Ini jawaban atas batas yang ADR-0080 tulis
   - **Permission `push_delivery.subscriptions.*`** — mendaftarkan perangkat
     sendiri adalah self-service; permission untuknya adalah tembok di depan
     fiturnya, dan aksi yang tak di-seed menolak semua orang termasuk owner
-    (jebakan latent-authz, ADR-0058 §E).
+    (jebakan latent-authz, skill `awcms-abac-guard`).
   - **Menetapkan `awcms_edge_cache_purges` ke salah satu dari tiga modul yang
     menulisnya** supaya gerbangnya hijau — deskriptor yang menyebut pemilik yang
     salah adalah klaim palsu yang terbaca sebagai keputusan.
@@ -7140,10 +7471,10 @@ NULL`, jadi pencarian publik untuk page **selalu** nol baris — di atas index
     **BELUM:** `newsletter`, `social-publishing` (mengaktifkan hook publish yang
     kini no-op di `blog-content`).
 - **Environment ter-deploy — SELESAI, tiga fase setara.** Produksi
-  `awcms.ahlikoding.com`, staging `awcms-staging.ahlikoding.com`, dan
+  `awcms.example.com`, staging `awcms-staging.example.com`, dan
   development lokal kini identik: migrasi **70**, 118 tabel, 197 permission, RLS
   `ENABLE`+`FORCE` 109/118, runtime sebagai `awcms_app` (bukan superuser), owner
-  `admin@ahlikoding.com` dengan role `owner` 197/197 (angka-angka itu potret saat
+  `admin@example.com` dengan role `owner` 197/197 (angka-angka itu potret saat
   fase disetarakan; per 5 Agustus 2026 repo memuat **90** migrasi dan **203**
   permission — verifikasi dengan `ls sql/` dan katalog, jangan kutip dari sini), dan
   `PUBLIC_DEFAULT_TENANT_*` di-pin per fase. Isolasi dibuktikan sebagai

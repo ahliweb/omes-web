@@ -139,7 +139,9 @@ export function createMetaWhatsappProvider(
     async send(message: WhatsappMessage): Promise<WhatsappDeliveryResult> {
       const attemptedAt = new Date();
 
-      if (!breaker.canAttempt(attemptedAt)) {
+      const permit = breaker.tryAcquire(attemptedAt);
+
+      if (!permit) {
         return {
           ok: false,
           error: "Meta WhatsApp circuit breaker is open; no attempt was made.",
@@ -153,6 +155,7 @@ export function createMetaWhatsappProvider(
       if (!built.ok) {
         // A deployment's own misconfiguration (no template name) — never a
         // statement about Meta's service, so the breaker is untouched.
+        permit.release();
         return { ok: false, error: built.error, retryable: false };
       }
 
@@ -210,6 +213,11 @@ export function createMetaWhatsappProvider(
         const messageText =
           error instanceof Error ? error.message : String(error);
         return { ok: false, error: truncate(messageText), retryable: true };
+      } finally {
+        // Paths that gave the breaker no verdict (a permanent rejection of THIS
+        // message) hand the half-open probe back; a recorded verdict makes
+        // this a no-op.
+        permit.release();
       }
     },
 

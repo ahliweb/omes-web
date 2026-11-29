@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:d812b9f42475c61e3edccc38eacf805952106b02d376a3b4f151d8a0d783ef3a -->
+<!-- i18n-source-hash: sha256:00d02aae820da74716976088b4bc786a7af6dbb7e4fb32bdb6a62c371bb7606c -->
 
 # Scripts AWCMS
 
@@ -27,7 +27,7 @@ lalu membangun duplikatnya.
 
 <!-- Dihasilkan `bun run scripts:inventory:generate`. JANGAN diedit tangan. -->
 
-139 target menjalankan berkas di `scripts/`; 57 di antaranya
+181 target menjalankan berkas di `scripts/`; 70 di antaranya
 ada di rantai `bun run check` (kolom **Gate**), sisanya dijalankan manual,
 terjadwal, atau oleh workflow CI tertentu.
 
@@ -44,10 +44,15 @@ terjadwal, atau oleh workflow CI tertentu.
 | `api:body-limit:check`                    | `request-body-limit-check.ts`                  | ✅   |
 | `api:consumer-contract:check`             | `api-consumer-contract.ts`                     | ✅   |
 | `api:consumer-contract:generate`          | `api-consumer-contract.ts`                     | —    |
+| `api:contract:lint`                       | `api-contract-lint.ts`                         | ✅   |
 | `api:docs:check`                          | `api-docs-check.ts`                            | ✅   |
 | `api:docs:generate`                       | `api-docs-generate.ts`                         | —    |
+| `api:fixtures:check`                      | `api-contract-fixtures.ts`                     | ✅   |
+| `api:fixtures:generate`                   | `api-contract-fixtures.ts`                     | —    |
 | `api:spec:check`                          | `api-spec-check.ts`                            | ✅   |
 | `api:tenant-route:check`                  | `tenant-route-factory-check.ts`                | ✅   |
+| `asyncapi:provisional:check`              | `asyncapi-provisional-check.ts`                | ✅   |
+| `bench:booking`                           | `bench-booking.ts`                             | —    |
 | `blog:ads:drop-readiness`                 | `blog-ads-drop-readiness.ts`                   | —    |
 | `blog:ads:ingest`                         | `blog-ads-ingest.ts`                           | —    |
 | `blog:legacy:article-paths`               | `blog-legacy-article-paths.ts`                 | —    |
@@ -58,15 +63,19 @@ terjadwal, atau oleh workflow CI tertentu.
 | `blog:legacy:rubrik-redirects`            | `blog-legacy-rubrik-redirects.ts`              | —    |
 | `blog:portable-text:backfill`             | `blog-portable-text-backfill.ts`               | —    |
 | `blog:publish:scheduled`                  | `blog-scheduled-publish.ts`                    | —    |
+| `booking:holds:expire`                    | `booking-holds-expire.ts`                      | —    |
+| `booking:reminders:dispatch`              | `booking-reminders-dispatch.ts`                | —    |
 | `build:asset-budget:check`                | `client-asset-budget.ts`                       | —    |
 | `build:inline-scripts:check`              | `build-inline-script-check.ts`                 | —    |
 | `build:preview-overlay`                   | `build-preview-overlay.ts`                     | —    |
 | `build:preview-overlay:check`             | `build-preview-overlay.ts`                     | ✅   |
 | `changesets:policy:check`                 | `changeset-policy-check.ts`                    | —    |
+| `channel-accounts:secrets:rekey`          | `channel-accounts-secrets-rekey.ts`            | —    |
 | `check:astro-frontmatter:check`           | `astro-frontmatter-typecheck.ts`               | ✅   |
 | `check:astro-scripts:check`               | `astro-script-typecheck.ts`                    | ✅   |
 | `check:docs`                              | `check-docs.mjs`                               | ✅   |
 | `check:docs:translation`                  | `check-docs-translation.mjs`                   | ✅   |
+| `ci:local`                                | `ci-local.ts`                                  | —    |
 | `comments:resources:check`                | `comments-resources-check.ts`                  | ✅   |
 | `comments:retention`                      | `comments-retention.ts`                        | —    |
 | `commerce:campaigns:dispatch`             | `commerce-campaigns-dispatch.ts`               | —    |
@@ -82,22 +91,33 @@ terjadwal, atau oleh workflow CI tertentu.
 | `config:validate`                         | `validate-env.ts`                              | —    |
 | `contracts:omes:sync`                     | `sync-omes-contracts.ts`                       | —    |
 | `contracts:omes:sync:check`               | `sync-omes-contracts.ts`                       | ✅   |
+| `crm-follow-up:dispatch`                  | `crm-follow-up-dispatch.ts`                    | —    |
 | `data-lifecycle:archive-purge`            | `data-lifecycle-archive-purge.ts`              | —    |
 | `data-lifecycle:registry:check`           | `data-lifecycle-registry-check.ts`             | ✅   |
 | `data-lifecycle:table-coverage:check`     | `data-lifecycle-table-coverage-check.ts`       | ✅   |
 | `data-lifecycle:worker-grants:check`      | `data-lifecycle-worker-grants-check.ts`        | ✅   |
+| `database:capacity:check`                 | `database-capacity-check.ts`                   | —    |
+| `database:pgbouncer:verify`               | `database-pgbouncer-verify.ts`                 | —    |
 | `db:commerce:renumber`                    | `commerce-migrations-renumber.ts`              | —    |
 | `db:fk-index:check`                       | `db-fk-index-check.ts`                         | ✅   |
+| `db:function-search-path:check`           | `db-function-search-path-check.ts`             | ✅   |
 | `db:jsonb-binding:check`                  | `jsonb-binding-check.ts`                       | ✅   |
 | `db:migrate`                              | `db-migrate.ts`                                | —    |
 | `db:pool:health`                          | `db-pool-health.ts`                            | —    |
 | `db:tenant-context:check`                 | `tenant-context-usage-check.ts`                | ✅   |
+| `db:transaction-swallow:check`            | `transaction-swallow-check.ts`                 | ✅   |
 | `db:work-class:check`                     | `work-class-registry-check.ts`                 | ✅   |
 | `db:work-class:generate`                  | `work-class-registry-generate.ts`              | —    |
 | `deps:audit:check`                        | `dependency-audit-check.ts`                    | ✅   |
+| `deps:freshness`                          | `dependency-freshness.ts`                      | —    |
+| `deps:held-back:check`                    | `dependency-held-back-check.ts`                | ✅   |
+| `deps:issues:sync`                        | `dependency-issue-sync.ts`                     | —    |
+| `deps:license:check`                      | `dependency-license-check.ts`                  | ✅   |
+| `deps:provider-changelog:check`           | `provider-changelog-check.ts`                  | ✅   |
 | `design:token-contrast:check`             | `design-token-contrast-check.ts`               | ✅   |
 | `docs:i18n:stamp`                         | `docs-i18n-stamp.mjs`                          | —    |
 | `docs:i18n:stamp:check`                   | `docs-i18n-stamp.mjs`                          | ✅   |
+| `domain-events:consumers:check`           | `domain-event-consumers-check.ts`              | ✅   |
 | `domain-events:deliveries:purge`          | `domain-event-deliveries-purge.ts`             | —    |
 | `domain-events:dispatch`                  | `domain-events-dispatch.ts`                    | —    |
 | `edge-cache:purge`                        | `edge-cache-purge.ts`                          | —    |
@@ -105,11 +125,14 @@ terjadwal, atau oleh workflow CI tertentu.
 | `email:dispatch`                          | `email-dispatch.ts`                            | —    |
 | `email:provider:health`                   | `email-provider-health.ts`                     | —    |
 | `email:queue:purge`                       | `email-queue-purge.ts`                         | —    |
+| `email:senders:verify`                    | `email-senders-verify.ts`                      | —    |
 | `email:templates:seed-defaults`           | `email-templates-seed-defaults.ts`             | —    |
 | `entitlements:backfill`                   | `identity-access-entitlement-backfill.ts`      | —    |
+| `extension-points:check`                  | `extension-points-check.ts`                    | ✅   |
 | `family:conformance:check`                | `family-conformance-check.ts`                  | ✅   |
 | `form-drafts:purge`                       | `form-draft-purge.ts`                          | —    |
 | `graph:artifacts:check`                   | `graph-artifacts-check.ts`                     | —    |
+| `hr-commission:intents:post`              | `hr-commission-intents-post.ts`                | —    |
 | `i18n:catalog:check`                      | `i18n-catalog-check.ts`                        | ✅   |
 | `i18n:compile`                            | `i18n-compile.ts`                              | —    |
 | `i18n:screens:check`                      | `i18n-screen-coverage-check.ts`                | ✅   |
@@ -133,9 +156,6 @@ terjadwal, atau oleh workflow CI tertentu.
 | `knowledge:obsidian:export`               | `knowledge-obsidian-sync.ts`                   | —    |
 | `logging:lint:check`                      | `logging-lint-check.ts`                        | ✅   |
 | `logs:audit:purge`                        | `audit-log-purge.ts`                           | —    |
-| `memory:docs:check`                       | `sync-agent-memory.ts`                         | ✅   |
-| `memory:docs:restore`                     | `sync-agent-memory.ts`                         | —    |
-| `memory:docs:sync`                        | `sync-agent-memory.ts`                         | —    |
 | `modules:compose:check`                   | `validate-module-composition.ts`               | ✅   |
 | `modules:composition:inventory:check`     | `module-composition-inventory-check.ts`        | ✅   |
 | `modules:composition:inventory:generate`  | `module-composition-inventory-generate.ts`     | —    |
@@ -144,13 +164,22 @@ terjadwal, atau oleh workflow CI tertentu.
 | `modules:routes:check`                    | `validate-module-routes.ts`                    | ✅   |
 | `modules:table-writes:check`              | `table-write-ownership-check.ts`               | ✅   |
 | `news-media:reconcile`                    | `news-media-r2-reconcile.ts`                   | —    |
+| `omes:contract:preflight`                 | `omes-contract-preflight.ts`                   | ✅   |
 | `omes:repository-progress:poll`           | `omes-repository-progress-poll.ts`             | —    |
+| `omnichannel-inbox:sla`                   | `omnichannel-inbox-sla.ts`                     | —    |
 | `openapi:bundle`                          | `openapi-bundle.ts`                            | —    |
+| `ops:restore-drill`                       | `restore-drill.ts`                             | —    |
+| `payroll:catalog-boundary:check`          | `payroll-catalog-boundary-check.ts`            | —    |
+| `payroll:catalog-boundary:job`            | `payroll-catalog-boundary-job.ts`              | —    |
+| `payroll:sql-boundary:check`              | `payroll-sql-boundary-check.ts`                | ✅   |
 | `project-state:inventory:check`           | `project-state-inventory.ts`                   | ✅   |
 | `project-state:inventory:generate`        | `project-state-inventory.ts`                   | —    |
+| `push:auth-secret:backfill`               | `push-auth-secret-backfill.ts`                 | —    |
+| `push:auth-secret:rekey`                  | `push-auth-secret-backfill.ts`                 | —    |
 | `push:dispatch`                           | `push-dispatch.ts`                             | —    |
 | `push:queue:purge`                        | `push-queue-purge.ts`                          | —    |
 | `push:vapid:generate`                     | `push-vapid-generate.ts`                       | —    |
+| `pwa:icons:generate`                      | `generate-pwa-icons.ts`                        | —    |
 | `redis:health`                            | `redis-health.ts`                              | —    |
 | `release:verify`                          | `release-verify.ts`                            | —    |
 | `repo:inventory:check`                    | `repo-inventory.ts`                            | ✅   |
@@ -161,16 +190,29 @@ terjadwal, atau oleh workflow CI tertentu.
 | `scripts:inventory:check`                 | `scripts-inventory.ts`                         | ✅   |
 | `scripts:inventory:generate`              | `scripts-inventory.ts`                         | —    |
 | `security:readiness`                      | `security-readiness.ts`                        | —    |
+| `sensitive-reads:check`                   | `sensitive-reads-check.ts`                     | ✅   |
 | `site-origin:check`                       | `site-origin-check.ts`                         | ✅   |
 | `site-search:reconcile`                   | `site-search-reconcile.ts`                     | —    |
 | `site-search:sources:check`               | `site-search-sources-check.ts`                 | ✅   |
 | `skills:check`                            | `skills-check.ts`                              | ✅   |
+| `social-publishing:dispatch`              | `social-publishing-dispatch.ts`                | —    |
+| `social-publishing:retention:purge`       | `social-publishing-retention-purge.ts`         | —    |
 | `subject-data:coverage:check`             | `subject-data-coverage-check.ts`               | ✅   |
 | `subject-data:registry:check`             | `subject-data-registry-check.ts`               | ✅   |
 | `sync:objects:dispatch`                   | `object-sync-dispatch.ts`                      | —    |
 | `sync:objects:purge`                      | `object-queue-purge.ts`                        | —    |
+| `telegram-engagement:dispatch`            | `telegram-engagement-dispatch.ts`              | —    |
+| `telegram:chat:rekey`                     | `telegram-chat-rekey.ts`                       | —    |
+| `telegram:dispatch`                       | `telegram-dispatch.ts`                         | —    |
+| `telegram:queue:purge`                    | `telegram-queue-purge.ts`                      | —    |
+| `telegram:templates:check`                | `telegram-templates-check.ts`                  | ✅   |
+| `telegram:webhook:register`               | `telegram-webhook-register.ts`                 | —    |
 | `tenant-domain:dns:sync`                  | `tenant-domain-dns-sync.ts`                    | —    |
+| `ui:single-flight:audit`                  | `ui-single-flight-audit.ts`                    | —    |
 | `version:check`                           | `version-check.ts`                             | ✅   |
+| `whatsapp:dispatch`                       | `whatsapp-dispatch.ts`                         | —    |
+| `whatsapp:meta:preflight`                 | `whatsapp-meta-preflight.ts`                   | —    |
+| `whatsapp:queue:purge`                    | `whatsapp-queue-purge.ts`                      | —    |
 | `workflow:escalations:dispatch`           | `workflow-escalations-dispatch.ts`             | —    |
 
 <!-- END GENERATED: script-inventory -->
@@ -181,15 +223,15 @@ Rantai `check` harus aman dijalankan di checkout lokal mana pun tanpa database,
 tanpa server, dan tanpa konteks PR. Yang di luar rantai ada karena melanggar
 salah satu syarat itu:
 
-| Target                                                                  | Kenapa di luar `check`                                                                                         |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `security:readiness`                                                    | Butuh database termigrasi — memeriksa RLS `FORCE`, role app non-superuser, grant worker/setup                  |
-| `config:validate`                                                       | Butuh environment nyata (`process.env`, atau `--file <path>`). Jalankan sebelum deploy                         |
-| `db:migrate`, `db:pool:health`, `redis:health`, `email:provider:health` | Butuh database/Redis/provider yang berjalan                                                                    |
-| Seluruh worker terjadwal                                                | Butuh database, dan dijalankan cron/systemd — lihat `ModuleDescriptor.jobs` + `GET /api/v1/modules/{key}/jobs` |
-| `changesets:policy:check`                                               | Berbentuk PR-diff (`origin/main...HEAD`); dijalankan `.github/workflows/changesets.yml`                        |
-| `release:verify`                                                        | Hanya bermakna pada commit ber-tag `vX.Y.Z`; dijalankan job `validate` di `.github/workflows/release.yml`      |
-| `*:generate`                                                            | Pasangan tulis dari sebuah `*:check`. Yang menggerbangi CI adalah `:check`-nya                                 |
+| Target                                                                                               | Kenapa di luar `check`                                                                                         |
+| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `security:readiness`                                                                                 | Butuh database termigrasi — memeriksa RLS `FORCE`, role app non-superuser, grant worker/setup                  |
+| `config:validate`                                                                                    | Butuh environment nyata (`process.env`, atau `--file <path>`). Jalankan sebelum deploy                         |
+| `db:migrate`, `db:pool:health`, `database:pgbouncer:verify`, `redis:health`, `email:provider:health` | Butuh database/Redis/provider yang berjalan                                                                    |
+| Seluruh worker terjadwal                                                                             | Butuh database, dan dijalankan cron/systemd — lihat `ModuleDescriptor.jobs` + `GET /api/v1/modules/{key}/jobs` |
+| `changesets:policy:check`                                                                            | Berbentuk PR-diff (`origin/main...HEAD`); dijalankan `.github/workflows/changesets.yml`                        |
+| `release:verify`                                                                                     | Hanya bermakna pada commit ber-tag `vX.Y.Z`; dijalankan job `validate` di `.github/workflows/release.yml`      |
+| `*:generate`                                                                                         | Pasangan tulis dari sebuah `*:check`. Yang menggerbangi CI adalah `:check`-nya                                 |
 
 Urutan otoritatif rantai `check` ada di `package.json` langsung — sengaja tidak
 diduplikasi di sini supaya tidak drift.
@@ -225,7 +267,6 @@ tetap hijau karena gate lamanya hanya membaca lima berkas markdown akar.
 | ----------------------------------------------- | ------------------------------------------------------------------ |
 | `config:docs:check`                             | Rekonsiliasi tiga-arah `.env.example` ↔ doc 18 ↔ `validate-env.ts` |
 | `i18n:extract` / `:pot:check` / `:parity:check` | Setup i18n (`.po`/`.pot`) + UI                                     |
-| `database:capacity:check`                       | Validasi kapasitas lintas-instance (preflight)                     |
 | `production:preflight`, `resilience:dr-drill`   | Mengagregasi gate di atas + server berjalan                        |
 | `performance:*`                                 | Harness beban + environment berukuran produksi                     |
 

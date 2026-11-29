@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:d27de1fb677a417c973a32bafad88f45a28d46c0d9a946f24ae73ad07cfaf3db -->
+<!-- i18n-source-hash: sha256:113f29b5eb7baf311dd18a01791f5584b96a521ab941ea7e988211bac2cb1b01 -->
 
 # Identity & Access
 
@@ -136,6 +136,7 @@ Diport dari awcms-mini, diadaptasi: mini menggerbangi MFA di balik gate "full-on
 - **Challenge login dua tahap** — di `login.ts`, cabang MFA hanya tercapai **setelah** password valid (blok deny sudah `return`), jadi tak ada oracle enumerasi baru: penyerang tanpa password tak pernah sampai. Password valid + factor aktif → `401 MFA_REQUIRED` + `mfaChallengeToken` (bukan sesi). `POST /auth/mfa/totp/verify` (publik, diautentikasi kepemilikan token challenge) menyelesaikannya → sesi **aal2**. Semua jalur deny challenge kolaps ke `MFA_CHALLENGE_INVALID`.
 - **Enforcement policy tenant (nyata)** — `optional` (default) / `required_for_privileged` (memegang permission non-read apa pun) / `required_for_all` via `PUT /api/v1/auth/mfa/policy` (guard `configure`). Bila policy mewajibkan MFA untuk user yang password-nya valid tapi **belum punya factor**, login tidak menerbitkan sesi penuh: ia mengembalikan `401 MFA_ENROLLMENT_REQUIRED` + `mfaEnrollmentToken` (grant `awcms_mfa_challenges` `purpose='enrollment'`) yang **hanya** mengotorisasi `enroll/start`/`enroll/verify` (header `X-AWCMS-MFA-Enrollment-Token`); enrollment selesai → grant dikonsumsi + sesi `aal2`. Fail-closed tapi self-recoverable (tak ada lockout admin); digerbangi `isMfaFeatureEnabled()`.
 - **Assurance & step-up** — sesi punya `assurance_level`. `requireStepUp` adalah gate reusable, dipanggil **setelah** `authorizeInTransaction`. `AUTH_MFA_STEPUP_TTL_SEC` pendek & server-controlled. Kenaikan aal1→aal2 **merotasi** sesi (anti-fixation). **Sudah di-wire** ke seluruh aksi high-risk modul ini: self-service `disable`, `recovery-codes/regenerate`, `admin/reset`, dan `PUT policy` (aplikasi ERP turunan memasang `requireStepUp` pada aksi sensitifnya sendiri, #179/#181).
+- **Izin yang mewajibkan faktor terdaftar** ([ADR-0141](../../../docs/adr/0141-permissions-may-require-an-enrolled-mfa-factor.id.md), Issue #977 / temuan PS-13) — modul menandai izin `requiresMfaEnrolment: true` di descriptor-nya dan `authorizeInTransaction` lalu menolaknya `403 MFA_ENROLMENT_REQUIRED` bagi siapa pun tanpa faktor **aktif** (faktor yang masih pending tidak dihitung). Ia berjalan hanya setelah allow dan hanya pernah menolak; pemanggil yang tidak punya izinnya tetap menerima `ACCESS_DENIED` biasa. `details.reason` berisi `not_enrolled` (pesan menyebut `/admin/account`), `enrolment_unavailable` (`AUTH_MFA_ENABLED` mati — fail-closed, menyebut administrator), atau `machine_credential` (kredensial tidak pernah dapat memegang faktor). Satu baris decision-log (`mfa_enrolment_required`), status pendaftaran dibaca segar setiap kali (tidak pernah di cache baca otorisasi). Ia **bukan** step-up dan tidak pernah memanggil `requireStepUp`; modul pemilik tetap memegang step-up bersyaratnya. Tanpa migrasi: dideklarasikan di kode, seperti `scope`. Bukan penguncian — pendaftaran tidak butuh izin dan berada di luar chokepoint, dan semua izin tak bertanda tetap berfungsi. `bun run security:readiness` melaporkan pemegang yang belum punya faktor (`warning`) dan deployment tempat tak seorang pun dapat mendaftar (`critical`). Tidak ada modul base yang menyetel tanda; `hr_payroll` akan menyetelnya (daftar di `docs/awcms/hr-payroll.md` §17, PS-13).
 - **Lockout per-factor** — `failed_verify_count`/`locked_until` kumulatif (independen source IP & rotasi challenge; `AUTH_MFA_MAX_VERIFY_ATTEMPTS`/`AUTH_MFA_LOCKOUT_MINUTES`), reset saat verify sukses. Factor terkunci kolaps ke `MFA_CHALLENGE_INVALID` (login) / `MFA_LOCKED` (step-up).
 - **Pemilihan & perpindahan tenant** ([ADR-0088](../../../docs/adr/0088-tenant-selection-and-switching.md), `sql/115`) — login **tanpa** `x-awcms-tenant-id` menjawab `409 MEMBERSHIP_SELECTION_REQUIRED` + **token seleksi** (≤120 detik, sekali pakai, dua kolom di `awcms_principals`), ditukar di `POST /api/v1/auth/session/tenant` menjadi sesi pada tenant yang **disebut pemanggil** — tanpa daftar keanggotaan, karena membacanya menuntut scan lintas-tenant yang FORCE RLS tolak. `POST /api/v1/auth/session/switch` memindahkan sesi hidup; sesi ber-`origin_auth` `sso`/`handoff` **ditolak** (`SESSION_NOT_SWITCHABLE`), kalau tidak administrator IdP tenant B bisa meng-assert sebuah alamat lalu berpindah ke tenant A. Keduanya melewati `evaluateTenantEntry`, yang menerapkan ulang serviceability, keanggotaan, kebijakan auth, dan **kebijakan MFA tenant tujuan** — tanpa itu perpindahan tenant adalah bypass MFA. Assurance tidak ikut berpindah (sesi baru selalu `aal1`).
   - **Invarian yang wajib dipertahankan:** token seleksi TIDAK PERNAH mengautentikasi `authorizeInTransaction`. Jenisnya dibawa namespace hash (`pt-sha256:`) dan ditolak sebagai pernyataan PERTAMA di gerbang, tanpa satu query pun — `tests/principal-selection-token.test.ts` memerah bila penolakan itu dipindahkan ke bawah.
@@ -143,6 +144,35 @@ Diport dari awcms-mini, diadaptasi: mini menggerbangi MFA di balik gate "full-on
 - **Admin reset** — `POST /api/v1/auth/mfa/admin/reset` guard `identity_access.mfa_admin.reset`, `reason` wajib, **step-up segar wajib**, audit `critical`, **self-reset dilarang**. **Sejak ADR-0087 ia menjangkau KELUAR tenant yang bertindak** (satu-satunya di repo ini): faktornya milik manusia, jadi reset di tenant A mencabut authenticator yang sama di tenant B. Dicatat sebagai `crossTenantReach: true` pada baris auditnya dan `disabled_by_tenant_id` pada baris faktornya — menyatakan BAHWA ia menjangkau keluar, bukan ke mana. Daftar tenant seberang sengaja tidak dibangun: mustahil dibaca di bawah FORCE RLS, dan ia oracle keanggotaan lintas-tenant.
 
 Detail lengkap (auth flow, referensi env, SOP recovery admin, threat model, mapping OWASP ASVS/ISO): [`docs/awcms/mfa-totp-step-up.md`](../../../docs/awcms/mfa-totp-step-up.md), [ADR-0027](../../../docs/adr/0027-mfa-totp-session-assurance-step-up.md), dan [ADR-0087](../../../docs/adr/0087-mfa-moves-to-the-principal.md). Sebelum jendela deploy `sql/114`: `bun run identity:mfa-collisions:preflight` melaporkan setiap manusia yang memegang lebih dari satu faktor hidup, beserta mana yang dipertahankan.
+
+## Verifier passkey (WebAuthn) — ADR-0168 slice S1 (Issue #1405)
+
+**Dikirim mati.** Tiga berkas domain murni dan tidak lebih: tanpa endpoint, tanpa migrasi, tanpa UI, tanpa konfigurasi. Tak satu pun berkas di `src/` mengimpornya, dan `tests/webauthn-verifier.test.ts` memerah begitu ada yang mengimpor — saat itulah `AUTH_PASSKEY_ENABLED` (default `false`) dan review keamanan G7 wajib mendarat, bersama pemanggil pertama di S3. Passkey belum dapat dipakai di deployment ini.
+
+- **`domain/webauthn-cbor.ts`** — subset CBOR yang dibutuhkan WebAuthn (A6.10): integer tak bertanda/negatif sampai 2^53 − 1, byte string dan text string (UTF-8 ketat), array dan map; kedalaman ≤ 4, input ≤ 16 KiB, tanpa panjang tak-tentu, tanpa tag, tanpa float atau simple value, kunci map hanya int/teks, kunci ganda ditolak, byte sisa ditolak. Tidak ada alokasi dari panjang yang dideklarasikan.
+- **`domain/webauthn-cose.ts`** — parsing kunci COSE yang terikat ke tepat tiga algoritma (A6.7): −7 ES256 (EC2, P-256, koordinat 32 byte), −8 EdDSA (OKP, hanya Ed25519; y non-kanonik ≥ p ditolak lebih dulu, lalu kunci small-order dicocokkan dengan bit tanda dimasker — runtime sendiri menerima y ≥ p, dan y = p + 1 adalah identitas, #1456 G7 H1), −257 RS256 (RSA 2048–4096 bit, modulus minimal, e = 65537). Signature diserahkan ke `node:crypto`; ECDSA diverifikasi sebagai DER dengan `dsaEncoding: "der"` (A6.8). **Tidak ada aritmetika kurva atau big-integer buatan sendiri (G1)**: titik di luar kurva ditolak runtime saat impor. `supportedCoseAlgorithms()` menguji tiap algoritma lewat round trip sign/verify sungguhan, sehingga algoritma yang tak dimiliki runtime tidak pernah diiklankan. Ed25519 fully-specified (−19) belum didukung (opsional menurut K16 Low).
+- **`domain/webauthn-verifier.ts`** — `verifyRegistration` / `verifyAssertion` atas bentuk `PublicKeyCredential.toJSON()`, menerapkan A6.1–A6.10, dan `evaluateSignCount` (A7: keduanya nol diterima; selain itu wajib lebih besar; tidak maju → `counter_quarantine` untuk BE = 0, `counter_synced` untuk BE = 1). Counter baru dinilai setelah signature, sehingga pemalsuan tidak dapat mengkarantina kredensial. `fmt` attestation apa pun diterima; `attStmt` wajib berupa map dan tidak pernah diverifikasi atau dipercaya, `fmt` dikembalikan hanya untuk telemetri.
+- **Yang tetap milik pemanggil (stateful, S2+):** konsumsi challenge atomik (digest DAN purpose DAN tenant DAN principal/sesi dalam satu `UPDATE … WHERE`, memakai `challengeDigest` yang dikembalikan), pembaruan counter compare-and-set (`UPDATE … WHERE sign_count < $n RETURNING`), keunikan credential id global dengan galat duplikat seragam, dan galat klien seragam dengan kerja setara (A9). Nilai `reason` hanya untuk log internal dan audit, tidak pernah boleh sampai ke response.
+
+**Gerbang (A10) pada slice ini.**
+
+- **G1** — `tests/webauthn-vectors.test.ts` menegaskan Bun yang berjalan sama dengan pin CI (`1.4.4`) dan ketiga algoritma lulus round trip di sana.
+- **G2** — vektor W3C WebAuthn L3 §16 ujung ke ujung (masing-masing dengan hasil kebijakan yang diharapkan, kebenaran signature dibuktikan di bawahnya), dan Wycheproof 100%: ECDSA P-256/SHA-256 DER 484 (174 valid diterima, 310 invalid ditolak, termasuk r = s = 0), Ed25519 210, RSA PKCS#1 v1.5 2048/SHA-256 259. "100%" berarti setiap vektor di berkas itu terklasifikasi benar, bukan bahwa berkas itu mencakup semua kunci lemah: Wycheproof Ed25519 hanya memuat enkode small-order **kanonik**, sehingga identitas non-kanonik (`eeff…7f`) yang ditemukan G7 (H1) tidak pernah teruji di sana; kelas itu punya tesnya sendiri. Asal-usul dan pemeriksaan proyeksi: `tests/fixtures/webauthn/README.md`.
+- **G4** — matriks merah: 69 mutasi, masing-masing menghapus atau melemahkan satu cek, semuanya memerahkan minimal satu tes (daftar di PR untuk #1405).
+- **G5** — fuzz/property test ber-seed atas dekoder CBOR dan kedua seremoni: tak ada exception yang lolos, tak ada assertion termutasi yang diterima, biaya rata-rata jauh di bawah 1 ms per input (dicetak oleh tes).
+- **G6** — tiga berkas, nol dependensi.
+- **G3 — BELUM DIVERIFIKASI.** Diferensial parsial dijalankan di luar repo terhadap `@simplewebauthn/server` 13.3.3 (73 kasus: matriks software authenticator plus vektor registrasi W3C). Ada 21 ketidaksepakatan, semuanya terjelaskan: 18 karena verifier ini lebih ketat sesuai kebijakan ADR (`crossOrigin`/`topOrigin`, perubahan BE, AT pada assertion, rawId vs credential id di authData, credential id > 1023, cek bentuk COSE dan kurva, kunci attestation tambahan, byte sisa setelah signature DER, `userHandle` asing), dan 3 karena referensi menolak sebab ia memverifikasi `attStmt` (`packed` dengan signature sampah, `tpm`, `android-key`), yang dilarang A6. **Oracle bukan kebenaran untuk kunci lemah:** setelah G7 H1, `@simplewebauthn/server` 13.3.3 di Bun 1.4.4 dijalankan ulang atas empat enkode Ed25519 non-kanonik — ia meregistrasi keempatnya dan menerima signature konstan R = B, S = 1 untuk 20/20 challenge acak (y = p + 1) dan 4–6/20 (y = p); verifier ini menolak keempatnya saat parsing kunci. Jadi ketidaksepakatan saat kita menolak kunci tidak otomatis harus dijelaskan sebagai kekeliruan kita, dan kesepakatan saat menerima tidak membuktikan kunci itu sah. **Yang masih kurang:** matriks CDP virtual authenticator dan perangkat nyata. Prosedur: di direktori kosong di luar repo, `bun add @simplewebauthn/server`; bangun seremoni dengan `tests/support/webauthn-authenticator.ts` (diimpor lewat path absolut) dan dengan CDP virtual authenticator (`WebAuthn.addVirtualAuthenticator`, ctap2 × internal/usb × UV hidup/mati × resident key hidup/mati) serta authenticator platform dan roaming nyata; berikan tiap response ke kedua verifier dengan ekspektasi yang sama; setiap ketidaksepakatan wajib dijelaskan oleh satu baris kebijakan ADR-0168, selain itu ia cacat. Tidak ada satu pun dari ini yang ditambahkan ke repo.
+- **G7** — review orchestrator atas #1456: satu High (H1, kunci Ed25519 small-order non-kanonik diterima) diperbaiki di PR yang sama dengan tes yang memerah bila cek baru dihapus; temuan lainnya menjadi syarat S3 di bawah.
+
+**Syarat S3 (dari review G7; tidak dikerjakan di S1).** S3 tidak boleh menyalakan `AUTH_PASSKEY_ENABLED` sebelum semua ini terpenuhi:
+
+- **M1** — satu pemeta dari setiap `WebAuthnRejectReason` ke satu galat klien seragam dengan kerja setara (A9); panggil `supportedCoseAlgorithms()` saat startup, bukan malas pada permintaan pertama, dan turunkan `pubKeyCredParams` darinya.
+- **M2** — predikat compare-and-set A7 wajib `(sign_count < $n) OR (sign_count = 0 AND $n = 0)`, bukan `sign_count < $n` saja (yang menolak setiap passkey tersinkron 0/0), dan wajib ada tes yang membuktikan challenge yang di-replay untuk kredensial 0/0 ditolak oleh konsumsi challenge, karena counter tidak bisa menangkapnya.
+- **L1** — batasi dan sanitasi `fmt` sebelum dicatat ke log; `aaguid` tidak pernah menjadi masukan kebijakan (attestation tidak diverifikasi).
+- **L2** — S3 memakai `challengeDigest` yang dikembalikan verifier untuk `WHERE` konsumsi; tidak pernah mem-parse ulang `clientDataJSON` dengan parser JSON lain.
+- **L3** — signature ECDSA high-S diterima (seperti runtime), jadi bytes signature bukan token unik dan tidak boleh dipakai sebagai token (tidak untuk dedup atau kunci replay).
+- **L4** — pin runtime produksi ke Bun CI, atau jalankan `tests/webauthn-*` di job floor CI, sebelum flag dinyalakan, agar G1/G2 berlaku untuk runtime yang benar-benar melayani permintaan.
+- **G3 penuh** — matriks CDP virtual authenticator plus perangkat nyata, minimal: Windows Hello (RS256), passkey tersinkron iOS dan Android (BE = 1, counter 0), dan security key perangkat keras (BE = 0, menghitung).
 
 ## OIDC/SSO tenant-aware, account linking, dan break-glass (Issue #185)
 
@@ -212,6 +242,14 @@ Diadaptasi dari awcms-micro Issue #496. Dua endpoint publik + dua halaman:
 - **Rate limit + Turnstile** — per `clientIp:tenantId` pada KEDUA endpoint,
   dicek sebelum menyentuh DB; Turnstile memakai action `password_reset` sendiri
   (token dari form login tidak bisa di-replay ke sini).
+- **Seam challenge (Issue #1353)** — Turnstile adalah provider pertama di
+  belakang seam challenge form publik. Modul mendeklarasikannya di descriptor
+  (`publicFormChallengeProviders`, `infrastructure/turnstile-challenge-provider.ts`),
+  dan setiap rute pra-sesi (login x2, register, forgot, reset, terima undangan,
+  setup) memanggil `enforcePublicFormCaptcha` alih-alih Turnstile langsung.
+  Kontrak terbit tak berubah (`turnstileToken`, `TURNSTILE_REQUIRED` /
+  `TURNSTILE_INVALID`); field netral `challenge*` ikut dibaca. Lihat
+  `docs/awcms/public-form-challenge.md`.
 
 ## Self-registration ber-persetujuan admin (Gelombang 2 delta auth)
 
@@ -488,12 +526,15 @@ permission dan cerita auditnya sendiri.
   aktif → `delivery: "unavailable"` di respons (pemanggilnya admin
   terautentikasi; menyembunyikannya hanya membuatnya menunggu tautan yang tak
   akan pernah tiba).
-- **Belum ada layar admin** untuk undangan — keempat permission-nya duduk di
-  ledger `NOT_YET_SCREENED`, urutan yang sama dengan ADR-0056 (`media_library`
-  mendapat permukaan API lebih dulu, layarnya menyusul). Path-nya sengaja tidak
-  ditulis di sini: `skills:check` menuntut tiap URL `/admin/…` berbacktick
-  resolve ke halaman nyata, dan menyebutnya sekarang akan menjadi persis
-  kebohongan percaya diri yang gerbang itu ada untuk mencegah.
+- **Layar admin** — `/admin/invitations` menampilkan, membuat, mengirim ulang, dan
+  mencabut (Issue #541); setiap keberhasilan memuat ulang halaman dan
+  mengabarkannya lewat primitif flash bersama di
+  `src/lib/ui/admin-form-client.ts`, yang hanya membawa kunci katalog melewati
+  muat-ulang dan menampilkan kalimat terjemahan milik halaman itu sendiri.
+  `/admin/users` menawarkan tautan "Undang pengguna" ke sana, hanya untuk
+  pemanggil yang memegang KEDUA `invitations.create` dan `invitations.read`
+  (tujuannya tak merender apa pun tanpa `read`). Hanya UX: endpoint yang
+  memutuskan tiap permintaan.
 
 ## Belum tersedia (Sprint 3+)
 

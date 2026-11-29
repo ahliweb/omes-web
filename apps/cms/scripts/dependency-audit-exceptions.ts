@@ -1,7 +1,16 @@
 /**
  * Exceptions for `bun run deps:audit:check` — advisories knowingly accepted.
  *
- * **The list is EMPTY, and empty is the target state.** The reasoning is the
+ * **Empty is the target state, and it is the state today.** The list was empty
+ * until 2026-11-18, when `picomatch` GHSA-fc5q-39xc-vjpf briefly needed an entry
+ * plus a local patch; GitHub and OSV withdrew that advisory on 2026-11-18
+ * (maintainers: not a library vulnerability, patterns are caller-supplied), and
+ * `deps:audit:check` reported the entry as stale, so the entry and both patches
+ * were removed on 2026-11-19. Before that, `http-cache-semantics`
+ * GHSA-ch52-4w7c-c8xp (accepted 2026-10-03 because no patched release existed)
+ * was removed when `astro@7.4.0` brought in the patched
+ * `http-cache-semantics@4.3.0` — likewise reported as stale, which is exactly
+ * what the check exists to do. The reasoning is the
  * one ADR-0058 settled for the permission-enforcement gate: an empty list makes
  * the NEXT exception the only entry, so it cannot be added without being seen.
  * A list with five reasonable-looking entries is where the sixth hides.

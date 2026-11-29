@@ -5,7 +5,7 @@ description: Tambah/ubah string UI atau konten multi-bahasa AWCMS yang benar. Gu
 
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](SKILL.md)
 
-<!-- i18n-source-hash: sha256:b6126789cca44590666480d9ad41f8322fb1e7f2f23cb4c0ac822299953bd841 -->
+<!-- i18n-source-hash: sha256:d0bc1a0e49a91177bae59285b8dcb05cae93539b3842d3261858f84a1004d37b -->
 
 # AWCMS — i18n (String UI & Konten Multi-bahasa)
 
@@ -45,6 +45,37 @@ Menyatukan keduanya akan menghasilkan gerbang yang hijau sementara semua jawaban
 
 Yang sengaja **tidak** dipindai gerbang cakupan: atribut. `aria-label="Close"` sama butuhnya diterjemahkan, tetapi `class="admin-card"` terlihat identik bagi pemindai, dan gerbang yang melaporkan nama kelas melatih pembacanya untuk mengabaikannya. Jadi layar yang lolos masih bisa punya `placeholder`, `aria-label`, atau `title` yang belum diterjemahkan — periksa itu dengan tangan.
 
+## Enum/status tertutup, dan `data-label`, tidak pernah teks mentah (Issue #861)
+
+`<td>{request.status}</td>` bukan celah terjemahan — `t()` tidak bisa
+menerjemahkannya sekalipun dibungkus, karena nilai DB (`pending_approval`)
+bukan prosa Inggris. Render label terjemahan, dan simpan nilai mentah di
+atribut `data-*` supaya test/CSS/JS tetap punya hook stabil:
+
+```astro
+<td data-label={t("Status")} data-status={request.status}>
+  {REQUEST_STATUS_LABEL[request.status]}
+</td>
+```
+
+Peta labelnya adalah `Record<Enum, string>` **ekshaustif atas tipe enum**
+(anggota baru gagal typecheck sampai diberi label), dipakai bersama lintas
+layar lewat helper bersama (`src/lib/i18n/labels/<domain>.ts`, atau
+ditempatkan di modul pemiliknya) ketika enum yang SAMA dirender di 2+ layar
+— enum satu-off mendapat peta lokal di titik render. Nilai tak dikenal
+jatuh-balik ke string mentah, tidak pernah crash atau sel kosong. Lihat
+`docs/awcms/14_ui_ux_design_system.md` §"No raw enums, and `data-label` is
+translated" untuk aturan lengkap dan contoh kerjanya
+(`src/lib/i18n/labels/blog-content.ts`, `audit-severity.ts`,
+`omes-enrollment.ts`, `omes-operation.ts`).
+
+Aturan yang sama berlaku untuk `data-label` tabel stacked milik `admin.css`
+(`.data-table--stack td::before { content: attr(data-label); }`, tampil di
+ponsel): tidak pernah string Inggris literal, selalu `data-label={t("…")}`
+memakai kembali msgid persis dari `<th>` kolom itu.
+`tests/admin-i18n-labels.test.ts` menggerbangi kedua babak — `data-label="…"`
+literal pada `<td`/`<th` admin mana pun, dan ekshaustivitas helper bersama.
+
 ## Bentuk jamak SUDAH diimplementasikan
 
 `tn("1 file", "%d files", count)` — dengan `PLURAL_FORM_COUNT` dan `PLURAL_SELECTOR` di `src/lib/i18n/locales.ts`. Bahasa Indonesia mendeklarasikan `nplurals=1` karena tidak berinfleksi untuk jumlah ("satu berkas" / "dua berkas"). Ekspresi `plural=` di header `.po` **dibaca untuk DIVERIFIKASI, tidak pernah dievaluasi** — `i18n:catalog:check` memastikan ia setuju dengan tabel di kode, bukan menjalankannya.
@@ -55,6 +86,14 @@ Yang sengaja **tidak** dipindai gerbang cakupan: atribut. `aria-label="Close"` s
 
 - Resolusi terjadi di `src/middleware.ts` lewat `resolveRequestLocale` (`src/lib/i18n/request-locale.ts`), disimpan di `Astro.locals`, dan setiap halaman/layout membacanya dari sana. **Jangan meresolusi ulang locale di layout atau halaman.**
 - Presedensi: cookie `awcms_locale` (`LOCALE_COOKIE_NAME`) → `default_locale` tenant yang dibawa `SsrContext` (tanpa round-trip DB baru) → `DEFAULT_LOCALE` (`en`).
+
+### Satu pengecualian yang diizinkan: halaman auth pra-sesi
+
+`/login`, `/forgot-password`, dan `/reset-password` memanggil `resolveAuthPageLocale` (`src/lib/i18n/auth-page-locale.ts`) alih-alih membaca `Astro.locals.locale`, karena middleware tidak dapat mengetahui tenant sebelum ada sesi. Rantai: cookie → default tenant → `Accept-Language` → `en`. Halaman memakai `msgctxt` `login` / `recovery`, merender `<html lang={locale}>`, dan menyerahkan pesan skrip klien sebagai atribut `data-msg-*` yang diterjemahkan server.
+
+- **Langkah tenant tidak boleh menjadi oracle.** Berikan `tenantId` HANYA untuk deployment satu tenant (yang namanya sudah tercetak di halaman) atau tenant dari tautan reset yang **tersegel** AES-GCM. Jangan pernah tenant yang dipilih/diketik dan jangan `?tenantId=` polos: bahasa halaman akan menjawab "apakah tenant ini ada, dan berbahasa apa". `tests/auth-page-locale.test.ts` mengunci kedua titik pemanggilan.
+- Setiap galat yang dapat ditampilkan klien adalah SATU kalimat tetap per locale (tanpa teks dari body respons), sehingga bahasa tidak pernah membocorkan apakah akun ada.
+- Halaman ini bukan permukaan cache publik, dan middleware memberi `Cache-Control: private, no-store` serta `Vary: Cookie, Accept-Language` TANPA SYARAT (`applyAuthPageCacheHeaders`, tidak bergantung `EDGE_CACHE_MODE`, yang mati secara bawaan dan saat itu tidak menambah header cache sama sekali); sebab itu bahasa yang bervariasi menurut cookie aman di sini. Tes mengunci header itu dan bahwa jalur ini tidak pernah masuk `PUBLIC_CACHE_SURFACES`. `/register` dan `/accept-invitation` masih berbahasa Inggris literal.
 
 ## Language switcher
 

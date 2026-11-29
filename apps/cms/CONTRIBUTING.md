@@ -14,12 +14,17 @@ Terima kasih sudah tertarik berkontribusi. Dokumen ini menjelaskan cara berkontr
 ## Alur kontribusi
 
 > **Dokumen ini menjelaskan langkah 10–12** dari alur pengembangan penuh (issue
-> → implementasi → PR). Langkah 1–9 (blueprint, PRD, threat model, ERD, matriks
-> RBAC/ABAC/RLS, spesifikasi domain, kontrak API, UX, review lintas-spesifikasi)
-> dan 13–18 (staging, UAT, go/no-go, produksi, validasi, monitoring) ada di
+> → implementasi → PR). Langkah 1–9 (blueprint, riset pengguna + PRD, threat model,
+> UX/UI + prototipe tervalidasi, ERD, matriks RBAC/ABAC/RLS, spesifikasi domain,
+> kontrak API + mock, review lintas-spesifikasi) dan 13–18 (staging dan UAT tidak berlaku di repo ini: ADR-0083 dan DL-059; go/no-go, produksi, validasi, monitoring) ada di
 > **[`docs/awcms/alur-pengembangan.md`](docs/awcms/alur-pengembangan.md)**, yang
 > juga memuat tabel **kelas perubahan**: tidak setiap perubahan menempuh 18
 > langkah, dan yang menentukan bukan selera.
+>
+> Sejak alur v2 ([ADR-0156](docs/adr/0156-adopt-development-flow-v2-validated-ux-before-data-model-frontend-backend-integration-per-slice.id.md)),
+> langkah 11 terdiri dari **11.1 frontend → 11.2 backend → 11.3 integrasi**,
+> berurutan per slice; mekanik di bawah berlaku untuk setiap PR dari ketiganya.
+> Rujukan "langkah 4–8" yang ditulis sebelum 30 Oktober 2026 memakai penomoran v1.
 
 ```mermaid
 flowchart LR
@@ -40,6 +45,17 @@ flowchart LR
 5. **Tambahkan changeset** bila perubahan mempengaruhi perilaku: `bun run changeset`. Perubahan docs-only/chore boleh tanpa changeset.
 6. **Buka Pull Request** dengan mengisi template PR. Kaitkan issue terkait (`Closes #NNN`).
 
+## Issue, label, dan roadmap
+
+Issue dibuat dari form di tab Issues (`.github/ISSUE_TEMPLATE/`) dan mengikuti standar roadmap dan issue lintas-portofolio internal (DL-041):
+
+- **Judul** `[Fase/SEQ] jenis: ringkasan`, mis. `[F1/03A] feat: skema tabel sesi`. Pekerjaan di luar fase memakai `F0`. Issue lama yang berjudul conventional-commit tidak diganti namanya.
+- **Label**: tepat satu `jenis:` (`feat`, `fix`, `docs`, `test`, `ci`, `chore`, `refactor`, `riset`), tepat satu `prioritas:` (`P0` sampai `P3`), dan tepat satu `ukuran:` (`S` atau `M`); `area:` nol atau lebih. Triase memasang label akhir. Label lama (`type:*`, `priority:*`, `bug`, `enhancement`) tidak dihapus.
+- **Ukuran L tidak ada.** Pekerjaan L dipecah menjadi epik dengan sub-issue S atau M (form Epik; fitur sub-issue GitHub).
+- **Badan issue** berisi Context, Goal, Scope (In dan Out), Steps, Acceptance Criteria, Definition of Done, Dependensi, References, dan Size. Issue di repo publik tidak memuat rahasia, data pribadi, atau nama repo privat.
+- **Roadmap** ada di [`docs/roadmap.md`](docs/roadmap.md): fase, kriteria keluar, dan status. Ia bukan janji tanggal, dan statusnya berlaku setelah dikonfirmasi pemilik.
+- PR menutup issue lewat `Closes #NNN` (sudah ada di template PR).
+
 ## Setup pengembangan
 
 ```bash
@@ -57,6 +73,7 @@ Jalankan yang relevan dengan perubahan Anda:
 
 ```bash
 bun run check         # gate CI utama — rantai lengkap & urutannya ada di package.json's "check" script, jangan diduplikasi di sini
+bun run ci:local      # SEMUA job CI (quality + hygiene + changesets + integration + minimum-supported + e2e) — lihat di bawah
 bun run lint          # prettier check
 bun run typecheck     # tsc --noEmit
 bun test              # unit + integration test (bun:test) di tests/
@@ -69,6 +86,35 @@ bun run knowledge:check  # bila mengubah graphify-out/, .graphifyignore, knowled
 Sebuah changeset juga ditegakkan sebagai CI check **terpisah dan wajib**
 (bukan sekadar saran) — lihat `.github/workflows/changesets.yml`, job
 "Changeset required for behavior changes" (`scripts/changeset-policy-check.ts`).
+
+### Seluruh job CI di mesin sendiri: `bun run ci:local`
+
+`bun run check` hanya mencakup job `quality`. Job lain di GitHub Actions — repo
+hygiene, kebijakan changeset, tes integrasi Postgres, lantai Bun 1.3.0, dan E2E
+Playwright — punya padanan lokal di **`bun run ci:local`**
+([`scripts/ci-local.ts`](scripts/ci-local.ts)), yang menjalankan perintah
+workflow yang sama dengan urutan yang sama lalu mencetak satu tabel ringkasan:
+
+```bash
+bun run ci:local                        # semua job
+bun run ci:local --job quality          # satu job (boleh diulang)
+CI_LOCAL_DATABASE_URL=postgres://postgres:...@127.0.0.1:5432/postgres \
+  bun run ci:local --job integration --job e2e   # job ber-database
+```
+
+- Job yang tidak bisa jalan di mesin Anda (tanpa URL Postgres, tanpa Chromium,
+  tanpa Bun 1.3.0) dilaporkan **`SKIPPED (alasan)`**, tidak pernah `PASS`. Exit
+  code: `0` semua lulus, `1` ada yang gagal, `2` tidak ada yang gagal tetapi ada
+  yang dilewati (belum terverifikasi).
+- Job `integration`/`e2e` membuat database sementara bernama unik di server
+  Postgres **superuser** yang Anda tunjuk dan menghapusnya setelah selesai, juga
+  saat gagal. Pakai server Postgres tersendiri, bukan yang melayani aplikasi dev
+  Anda.
+- Commit dulu sebelum menjalankannya: job `changesets` membandingkan riwayat
+  yang sudah di-commit dengan `origin/main`.
+- Ini verifikasi **sebelum push**, bukan pengganti ruleset: required status
+  checks di GitHub (ruleset `11653326`) tetap yang menentukan boleh-tidaknya
+  merge. Rincian lengkap: [`docs/awcms/ci-local.md`](docs/awcms/ci-local.md).
 
 ## Menulis test
 

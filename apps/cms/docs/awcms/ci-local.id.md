@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](ci-local.md)
 
-<!-- i18n-source-hash: sha256:23e0550a976b627675f578bd0949d281e3ebbf98591d7574f0f138b97162abb9 -->
+<!-- i18n-source-hash: sha256:176d803eae80eb8d97cb7bc1c262d2b5da55c946601993ceefe4c53a0e55c74c -->
 
 # Menjalankan setiap job CI secara lokal (`bun run ci:local`)
 
@@ -95,7 +95,7 @@ Jadi `bun run ci:local && git push` menolak push setelah sebuah skip, dengan sen
   berikutnya). Password tidak pernah dicetak. Role itu harus superuser (milik CI
   begitu): migrasi menjalankan `ALTER ROLE ... SET` pada setting kustom dan
   harness integrasi membuat role.
-- **Versi PostgreSQL.** CI memakai `postgres:18.6`. **16 ke atas diterima** (versi
+- **Versi PostgreSQL.** CI memakai `postgres:18.7`. **16 ke atas diterima** (versi
   tempat migrasi dan perilaku RLS diverifikasi, dan yang dipakai container lokal);
   ringkasan mencatat bila bukan 18. **Lebih lama dari 16 ditolak** (job di-skip
   beserta alasannya). Apa pun versinya, job GitHub yang menjadi otoritas untuk
@@ -105,7 +105,7 @@ Jadi `bun run ci:local && git push` menolak push setelah sebuah skip, dengan sen
   juga jalan offline). Ia ditaruh paling depan di `PATH` hanya untuk job itu,
   sehingga setiap `bun run` bersarang memakainya. Bila keduanya gagal job
   **di-skip**, tidak pernah dijalankan di Bun yang salah. Job lain memakai `bun`
-  di `PATH`; runner mencetaknya di samping versi yang dipin CI (1.4.4), karena Bun
+  di `PATH`; runner mencetaknya di samping versi yang dipin CI (1.4.5), karena Bun
   yang berbeda adalah sumber "hijau di lokal, merah di GitHub".
 - **Chromium Playwright** untuk `e2e`. Workflow menjalankan
   `bun run test:e2e:install` (`playwright install --with-deps`), yang butuh
@@ -163,7 +163,7 @@ mem-parse `ci.yml` dan `changesets.yml` dan gagal ketika:
 - sebuah **step** workflow tidak dicerminkan dan tidak tercantum di `omitted`
   beserta alasannya, atau teks `run:` step yang dicerminkan berbeda dari workflow
   (step shell membawa teks workflow **apa adanya**);
-- fakta yang dipin bergeser: versi Bun (1.4.4 saat ini, 1.3.0 lantai), major
+- fakta yang dipin bergeser: versi Bun (1.4.5 saat ini, 1.3.0 lantai), major
   PostgreSQL, environment dan body seed e2e, ref base default.
 
 Ia mencocokkan step shell lewat apa yang dieksekusinya, bukan labelnya, sehingga
@@ -180,8 +180,10 @@ dimatikan).
 
 ## Tidak tercakup
 
-`codeql.yml` (CodeQL hanya jalan di GitHub), app GitGuardian, dan `release.yml`
-(dipicu tag) tidak punya padanan lokal. `ci:local` yang hijau itu perlu, bukan
+`keamanan.yml` (gitleaks + SAST OpenGrep, [ADR-0173](../adr/0173-static-analysis-runs-on-opengrep-with-a-pinned-copied-rule-set-and-a-shrink-only-baseline-and-codeql-is-retired.id.md); pemindaian penuh melewati batas
+60 detik untuk CI di mesin kerja pemilik, jadi ia berjalan di runner GitHub-hosted; workflow yang sama memuat job pilot Betterleaks yang informasional, `keamanan / pilot-betterleaks`, yang bukan required check dan tidak pernah memblokir merge),
+app GitGuardian, dan `release.yml` (dipicu tag) tidak punya padanan lokal di
+`ci:local`. `ci:local` yang hijau itu perlu, bukan
 cukup: required checks GitHub tetap yang menentukan merge.
 
 ## Lihat juga

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:40d261e0dfeacb6ae165523d95a509862ff8976901b445578f8a29eab3044561 -->
+<!-- i18n-source-hash: sha256:5fda120d01026688f5185dde3322e84e7bbd0437e35c5f3e188b9bb51de97cdb -->
 
 # AWCMS Project Skills
 
@@ -43,7 +43,7 @@ Skill Claude Code tingkat-proyek untuk AWCMS. Setiap skill meng-encode standar d
 > Keluarga hari ini dua repo, `awcms` + [`awcms-astro`](https://github.com/ahliweb/awcms-astro)
 > (halaman publik + permukaan admin USER, ADR-0070). **KOREKSI:** versi sebelumnya menyatakan
 > implementasi ini "baru fondasi Sprint 1–2" dengan empat modul — itu **sudah
-> lama tidak benar**. Repo ini punya **40 modul terdaftar** dan `sql/001–sql/420`;
+> lama tidak benar**. Repo ini punya **41 modul terdaftar** dan `sql/001–sql/542`;
 > lihat [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md) untuk daftar nyata.
 > Skill yang badannya masih menandai dirinya "BACAAN SAJA" tetap begitu — itu
 > per-skill, bukan pernyataan tentang repo secara keseluruhan.
@@ -83,7 +83,7 @@ Skill Claude Code tingkat-proyek untuk AWCMS. Setiap skill meng-encode standar d
 | `awcms-sensitive-data`                       | Normalize/hash/mask identifier sensitif                                                                                                                                            | 04                                          |
 | `awcms-sync-hmac`                            | Sync push/pull bertanda HMAC + anti-replay                                                                                                                                         | 08, 10                                      |
 | `awcms-security-review`                      | Review keamanan modul                                                                                                                                                              | 12, 13                                      |
-| `awcms-codeql-triage`                        | Triase & perbaiki temuan CodeQL code scanning (termasuk katalog false-positive)                                                                                                    | 20                                          |
+| `awcms-sast-triage`                          | Triase & perbaiki temuan SAST OpenGrep: baseline, `nosemgrep` beralasan, aturan lokal (ADR-0173; pengganti skill triase CodeQL)                                                    | 20                                          |
 | `awcms-pr-review`                            | Review pull request terhadap DoD                                                                                                                                                   | 09, 10, 12                                  |
 | `awcms-testing`                              | Tulis test berlapis (unit→security)                                                                                                                                                | 07                                          |
 | `awcms-browser-test`                         | E2E browser sungguhan (Playwright + Bun) — puncak piramida testing                                                                                                                 | 07, browser-test/SKILL.md                   |
@@ -191,7 +191,7 @@ flowchart TD
   VA --> SD
   II --> PR[awcms-pr-review]
   PR --> SEC[awcms-security-review]
-  PR --> CQ[awcms-codeql-triage]
+  PR --> CQ[awcms-sast-triage]
   SEC --> PF[awcms-production-preflight]
   PF --> DEP[awcms-deploy]
   DEP --> REL[awcms-release]

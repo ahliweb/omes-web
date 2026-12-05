@@ -1112,6 +1112,7 @@ paths:
       description: "PUBLIC, unauthenticated visit-ingest beacon. Resolves the tenant from the request body's `tenantCode` (the RLS-free tenant root), records a privacy-preserving page-view for `public`-area paths only (IP/user-agent stored as salted hashes; anonymous — no identity). Fire-and-forget: always 202 for a well-formed request whether or not anything was recorded (module disabled, unknown tenant, non-public/non-trackable path all still return 202 without leaking tenant existence). Requires no auth."
       operationId: analyticsCollect
       security: []
+      x-awcms-session-free: The reader beacon. Rate-limited per IP in the handler; a session would defeat its purpose.
       parameters:
         - $ref: "#/components/parameters/CorrelationId"
       requestBody:
@@ -3483,6 +3484,75 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/auth/sessions/end-everywhere:
+    post:
+      operationId: endOwnSessionsEverywhere
+      tags:
+        - Identity & Access
+      summary: End every session of the caller in every tenant, except this one (self-service, no permission).
+      description: |-
+        Issue #1644. Ends every live session of the calling person in every tenant they belong to, except the session making the request, without changing the credential: the person's credential epoch is advanced (so every other session is refused from its next request in every tenant), the calling session is re-stamped, and in each tenant the ended sessions are stamped revoked and one `identity_access` / `own_sessions.ended_everywhere` audit entry is written (counts only).
+        Self-service: the subject is the session bearer and the route takes no parameter that could name anybody else. When the caller has an enrolled second factor, a fresh step-up is required (`403 STEP_UP_REQUIRED` otherwise; ADR-0058); without one, `currentPassword` must be sent and is verified (`400 PASSWORD_REQUIRED` / `400 INVALID_CREDENTIALS`, `429` when locked, `403 REAUTHENTICATION_REQUIRED` for a session with no password to present). Pending tenant-selection tokens are cleared. `Idempotency-Key` is required; a repeat with the same key replays the first answer. The response is one count across all tenants: no tenant id, name or number of memberships is returned.
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                currentPassword:
+                  type: string
+                  description: Required when the caller has no enrolled second factor.
+      responses:
+        "200":
+          description: How many sessions were ended across every tenant. Zero means there were none.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    required:
+                      - revokedCount
+                    properties:
+                      revokedCount:
+                        type: integer
+                        minimum: 0
+                  meta:
+                    $ref: "#/components/schemas/ApiMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: The Idempotency-Key was already used with a different request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: Too many revocation requests from this source.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/auth/sessions/revoke-all:
     post:
       operationId: revokeOtherOwnAuthSessions
@@ -3492,7 +3562,8 @@ paths:
       description: |-
         Ends every live session of the caller's identity except the one making the request. Self-service by construction — the subject is the session bearer and the route accepts no parameter with which to name anybody else — and unpermissioned for the same reason as the two endpoints beside it: this is what a person reaches for after "I think my password leaked", which is exactly when a permission wall is most expensive.
         There is deliberately no `exceptCurrent` flag. The only other value would also end the requesting session, which is `POST /api/v1/auth/logout` — that endpoint additionally clears the cookies this one cannot see, so the flag would ship a second, worse logout whose distinguishing feature is leaving the caller holding a dead cookie.
-        It changes no credential and clears no lockout counter: ending stray sessions proves nothing new about the password, and folding the two together would make session hygiene a lockout-reset oracle. Not audited — `awcms_audit_events` records what administrators do to OTHER people; the paired admin endpoint under /api/v1/users/{id}/sessions/revoke-all writes that entry.
+        It changes no credential and clears no lockout counter: ending stray sessions proves nothing new about the password, and folding the two together would make session hygiene a lockout-reset oracle.
+        Audited (#1643): every call writes one `identity_access` / `own_sessions.revoked_all` audit entry in the same transaction as the revocation, also when nothing else was live. The entry carries the revoked session ids (at most 100) and the exact count only — never a token, token hash, IP or User-Agent.
       parameters:
         - $ref: "#/components/parameters/CorrelationId"
       responses:
@@ -4150,7 +4221,15 @@ paths:
                     enum:
                       - true
                   data:
-                    type: object
+                    $ref: "#/components/schemas/BlogDeleteReceipt"
+              examples:
+                softDeleted:
+                  summary: The receipt carries the id and the flag, not the deleted row
+                  value:
+                    success: true
+                    data:
+                      id: 3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03
+                      deleted: true
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -4364,15 +4443,15 @@ paths:
                     enum:
                       - true
                   data:
-                    type: object
-                    properties:
-                      id:
-                        type: string
-                        format: uuid
-                      deleted:
-                        type: boolean
-                        enum:
-                          - true
+                    $ref: "#/components/schemas/BlogDeleteReceipt"
+              examples:
+                softDeleted:
+                  summary: The receipt carries the id and the flag, not the deleted row
+                  value:
+                    success: true
+                    data:
+                      id: 3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03
+                      deleted: true
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -4724,7 +4803,15 @@ paths:
                     enum:
                       - true
                   data:
-                    type: object
+                    $ref: "#/components/schemas/BlogDeleteReceipt"
+              examples:
+                softDeleted:
+                  summary: The receipt carries the id and the flag, not the deleted row
+                  value:
+                    success: true
+                    data:
+                      id: 3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03
+                      deleted: true
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -4930,7 +5017,15 @@ paths:
                     enum:
                       - true
                   data:
-                    $ref: "#/components/schemas/BlogPage"
+                    $ref: "#/components/schemas/BlogDeleteReceipt"
+              examples:
+                softDeleted:
+                  summary: The receipt carries the id and the flag, not the deleted row
+                  value:
+                    success: true
+                    data:
+                      id: 3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03
+                      deleted: true
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -5637,7 +5732,15 @@ paths:
                     enum:
                       - true
                   data:
-                    $ref: "#/components/schemas/BlogPost"
+                    $ref: "#/components/schemas/BlogDeleteReceipt"
+              examples:
+                softDeleted:
+                  summary: The receipt carries the id and the flag, not the deleted row
+                  value:
+                    success: true
+                    data:
+                      id: 3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03
+                      deleted: true
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -6506,7 +6609,15 @@ paths:
                     enum:
                       - true
                   data:
-                    type: object
+                    $ref: "#/components/schemas/BlogDeleteReceipt"
+              examples:
+                softDeleted:
+                  summary: The receipt carries the id and the flag, not the deleted row
+                  value:
+                    success: true
+                    data:
+                      id: 3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03
+                      deleted: true
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -6691,7 +6802,15 @@ paths:
                     enum:
                       - true
                   data:
-                    $ref: "#/components/schemas/BlogTerm"
+                    $ref: "#/components/schemas/BlogDeleteReceipt"
+              examples:
+                softDeleted:
+                  summary: The receipt carries the id and the flag, not the deleted row
+                  value:
+                    success: true
+                    data:
+                      id: 3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03
+                      deleted: true
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -6969,7 +7088,15 @@ paths:
                     enum:
                       - true
                   data:
-                    type: object
+                    $ref: "#/components/schemas/BlogDeleteReceipt"
+              examples:
+                softDeleted:
+                  summary: The receipt carries the id and the flag, not the deleted row
+                  value:
+                    success: true
+                    data:
+                      id: 3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03
+                      deleted: true
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -10077,11 +10204,25 @@ paths:
       operationId: listChannelAccountAssignments
       tags:
         - Channel Accounts
-      summary: Who may operate this account.
-      description: Requires `channel_accounts.accounts.read`.
+      summary: Who may operate this account (oldest first, keyset).
+      description: "Keyset-paginated (#1215 N3): follow `nextCursor` until it is null. Requires `channel_accounts.accounts.read`."
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: The assignments.
+          description: A page of assignments.
           content:
             application/json:
               schema:
@@ -10092,9 +10233,18 @@ paths:
                     enum:
                       - true
                   data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/ChannelAccountAssignment"
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ChannelAccountAssignment"
+                      nextCursor:
+                        type: string
+                        nullable: true
+                    required:
+                      - items
+                      - nextCursor
                   meta:
                     type: object
         "400":
@@ -10539,7 +10689,7 @@ paths:
       tags:
         - Channel Accounts
       summary: Disconnect an account and erase its credential.
-      description: "The account becomes `revoked`, its OWN stored credential is hard-deleted and its webhook subscriptions are revoked. Effective on the next use: every capability check reads the status. Does not call the provider and does not touch a shared connection (revoke the connection for that). High-risk, audited at `warning`. `Idempotency-Key` required. Requires `channel_accounts.accounts.revoke`."
+      description: "The account becomes `revoked`, its OWN stored credential is hard-deleted and its webhook subscriptions are revoked. Effective on the next use: every capability check reads the status. When it was the last live account on its OAuth connection, the connection is revoked too and its token ciphertexts are deleted (`connectionRevoked`); a connection still serving another account is left alone (revoke the connection for that). Does not call the provider. High-risk, audited at `warning`. `Idempotency-Key` required. Requires `channel_accounts.accounts.revoke`."
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -10561,6 +10711,10 @@ paths:
                         $ref: "#/components/schemas/ChannelAccount"
                       credentialErased:
                         type: boolean
+                        description: "A stored credential was erased: the account's own, or its connection's grant (`connectionRevoked`)."
+                      connectionRevoked:
+                        type: boolean
+                        description: The account was the last live account on its OAuth connection, so the connection was revoked and its access, refresh, pending-code and PKCE ciphertexts deleted.
                   meta:
                     type: object
         "400":
@@ -10838,16 +10992,29 @@ paths:
       tags:
         - Channel Accounts
       summary: The tenant's provider connections.
-      description: State, granted scopes, expiry, whether a credential is stored and whether an authorisation code awaits its token exchange. Never a token, an authorisation code, a PKCE verifier or a secret reference. A connection is listed to the holder of its business scope (or, for a tenant-wide connection, the tenant administrator), to the person who started it, and to anyone who may see at least one account bound to it (assignment and business scope). Requires `channel_accounts.accounts.read`.
+      description: "State, granted scopes, expiry, whether a credential is stored and whether an authorisation code awaits its token exchange. Never a token, an authorisation code, a PKCE verifier or a secret reference. A connection is listed to the holder of its business scope (or, for a tenant-wide connection, the tenant administrator), to the person who started it, and to anyone who may see at least one account bound to it (assignment and business scope). Newest first, keyset-paginated (#1215 N3): the cursor follows the page as stored, so a page that lost rows to the visibility rule is short but never skips or repeats a connection; follow `nextCursor` until it is null. Requires `channel_accounts.accounts.read`."
       parameters:
         - name: provider
           in: query
           required: false
           schema:
             type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         "200":
-          description: The connections.
+          description: A page of connections.
           content:
             application/json:
               schema:
@@ -10858,9 +11025,18 @@ paths:
                     enum:
                       - true
                   data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/ChannelConnection"
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ChannelConnection"
+                      nextCursor:
+                        type: string
+                        nullable: true
+                    required:
+                      - items
+                      - nextCursor
                   meta:
                     type: object
         "400":
@@ -11360,7 +11536,9 @@ paths:
       description: |-
         PUBLIC and anonymous, host-resolved, `Idempotency-Key` required. Anti-abuse gated (honeypot field, submit-timing floor, blocked terms, duplicate fingerprint, per-IP rate limit).
         RESPONSES ARE DELIBERATELY UNIFORM. An unresolved resource, a disabled module, an anti-abuse block, and an accepted-but-held-for-moderation comment ALL return `{"status":"received"}`. Only a comment that is immediately publicly visible returns its id and status. A caller therefore cannot use this endpoint to enumerate blocked terms, probe the timing floor, or discover unpublished resources.
+        CHALLENGE (Issue #1353): off by default. While a human-presence challenge provider is switched on, a request without a valid challenge field is refused with `400` `TURNSTILE_REQUIRED` (nothing sent) or `TURNSTILE_INVALID` (failed verification), after the per-IP limiter and before any database work.
       security: []
+      x-awcms-session-free: A reader posts a comment. Idempotency key required.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -11368,7 +11546,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SubmitCommentRequest"
+              $ref: "#/components/schemas/SubmitTopLevelCommentRequest"
       responses:
         "200":
           description: Accepted. Either the neutral `{"status":"received"}` acknowledgement or, when the comment is immediately public, its id and status.
@@ -11414,6 +11592,7 @@ paths:
       summary: Edit your own comment within its edit window.
       description: "PUBLIC, author-bound: a registered author is matched by session user id, an anonymous author by the stored IP hash. Editing someone else's comment returns 404, identical to a comment that does not exist."
       security: []
+      x-awcms-session-free: A reader edits their own comment, holding its author token.
       parameters:
         - name: id
           in: path
@@ -11473,6 +11652,7 @@ paths:
       summary: Ask for your own comment to be removed.
       description: PUBLIC, author-bound. Within the edit window this soft-deletes the comment immediately. Past the window it files a report for a moderator instead, so thread structure and moderation history stay coherent.
       security: []
+      x-awcms-session-free: A reader asks for their own comment to be removed.
       parameters:
         - name: id
           in: path
@@ -11507,6 +11687,7 @@ paths:
       summary: Reply to an existing comment.
       description: PUBLIC. Same policy and anti-abuse gates as a top-level submission, with the parent supplied by the path and depth derived from it and capped. The parent's resource is re-confirmed as still published before the reply is accepted. Returns the same neutral acknowledgement shape as submit.
       security: []
+      x-awcms-session-free: A reader replies. Answers uniformly so it cannot be probed.
       parameters:
         - name: id
           in: path
@@ -11553,6 +11734,7 @@ paths:
       summary: Report a comment for moderator attention.
       description: PUBLIC. De-duplicated per (comment, reporter ip hash, reason) by a database unique index, so repeated reports from one source do not inflate the queue's report count.
       security: []
+      x-awcms-session-free: A reader reports a comment. Uniform answer, same reason.
       parameters:
         - name: id
           in: path
@@ -12033,6 +12215,7 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Approved.
@@ -12072,6 +12255,7 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Paid.
@@ -12111,6 +12295,7 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Voided.
@@ -12423,6 +12608,7 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Campaign moved to `cancelled`.
@@ -12498,6 +12684,7 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Campaign moved to `sending` (or `sent`, once every recipient row is dispatched).
@@ -13671,6 +13858,7 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Checked (the session may or may not have changed status).
@@ -15368,6 +15556,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     post:
       operationId: createCommerceStorefrontAccountAddress
       tags:
@@ -15413,6 +15603,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/addresses/{id}:
     patch:
       operationId: updateCommerceStorefrontAccountAddress
@@ -15461,6 +15653,8 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceStorefrontAccountAddress
       tags:
@@ -15486,6 +15680,8 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/addresses/{id}/default:
     post:
       operationId: setDefaultCommerceStorefrontAccountAddress
@@ -15526,6 +15722,8 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/affiliate:
     get:
       operationId: getCommerceStorefrontAccountAffiliate
@@ -15561,6 +15759,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     post:
       operationId: enrolCommerceStorefrontAccountAffiliate
       tags:
@@ -15598,6 +15798,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/affiliate/commissions:
     get:
       operationId: listCommerceStorefrontAccountAffiliateCommissions
@@ -15641,6 +15843,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/conversations:
     get:
       operationId: listCommerceStorefrontAccountConversations
@@ -15683,6 +15887,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     post:
       operationId: createCommerceStorefrontAccountConversation
       tags:
@@ -15736,11 +15942,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "429":
-          description: RATE_LIMITED — either the IP-scoped preflight limiter, or COMMERCE_CONVERSATION_POST_RATE_LIMIT_MAX (default 10) posts per hour for this account.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/conversations/{id}:
     get:
       operationId: getCommerceStorefrontAccountConversation
@@ -15789,6 +15991,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/conversations/{id}/messages:
     post:
       operationId: createCommerceStorefrontAccountConversationMessage
@@ -15855,11 +16059,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "429":
-          description: RATE_LIMITED — either the IP-scoped preflight limiter, or COMMERCE_CONVERSATION_POST_RATE_LIMIT_MAX (default 10) posts per hour for this account.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/logout:
     post:
       operationId: logoutCommerceStorefrontAccount
@@ -16014,6 +16214,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/orders/{orderCode}:
     get:
       operationId: getCommerceStorefrontAccountOrder
@@ -16054,6 +16256,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/otp/request:
     post:
       operationId: requestCommerceStorefrontAccountOtp
@@ -16100,11 +16304,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "429":
-          description: Too many OTP requests from this source (RATE_LIMITED). Carries `Retry-After`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/otp/verify:
     post:
       operationId: verifyCommerceStorefrontAccountOtp
@@ -16162,11 +16362,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "429":
-          description: Too many verification attempts from this source (RATE_LIMITED). Carries `Retry-After`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/reviews:
     get:
       operationId: listCommerceStorefrontAccountReviews
@@ -16200,6 +16396,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/wishlist:
     get:
       operationId: listCommerceStorefrontAccountWishlist
@@ -16233,6 +16431,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     put:
       operationId: replaceCommerceStorefrontAccountWishlist
       tags:
@@ -16287,6 +16487,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/wishlist/{productId}:
     delete:
       operationId: removeCommerceStorefrontAccountWishlistItem
@@ -16311,6 +16513,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/cart/quote:
     post:
       operationId: quoteCommerceStorefrontCart
@@ -16347,11 +16551,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "429":
-          description: Rate limited.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/orders:
     post:
       operationId: createCommerceStorefrontOrder
@@ -16414,11 +16614,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "429":
-          description: Rate limited (per IP and per normalised phone).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/orders/{orderCode}:
     get:
       operationId: trackCommerceStorefrontOrder
@@ -16454,11 +16650,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "429":
-          description: Rate limited.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/orders/{orderCode}/cancel:
     post:
       operationId: cancelCommerceStorefrontOrder
@@ -16508,6 +16700,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/orders/{orderCode}/payment-confirmations:
     post:
       operationId: createCommerceStorefrontPaymentConfirmation
@@ -16579,6 +16773,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/orders/{orderCode}/payment-gateway/sessions:
     post:
       operationId: createCommerceStorefrontPaymentGatewaySession
@@ -16641,6 +16837,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           description: GATEWAY_UNAVAILABLE — `COMMERCE_PAYMENT_GATEWAY=none`, unset, or the provider call itself failed/timed out.
           content:
@@ -16767,6 +16965,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/testimonials:
     get:
       operationId: listCommerceTestimonials
@@ -17431,6 +17631,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/whatsapp/messages:
     get:
       operationId: listCommerceWhatsappMessages
@@ -17856,6 +18058,72 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/crm-follow-up/rules/eligible-staff:
+    get:
+      operationId: listCrmFollowUpEligibleStaff
+      tags:
+        - CRM Follow-up
+      summary: List the staff the rule editor may offer as assignee or escalation recipient
+      description: "Requires `crm_follow_up.rules.configure` and a deployment with follow-up enabled. Returns ONLY people who may be handed follow-up work: an active person holding `crm_follow_up.tasks.update` on a tenant-wide grant and not confined to a business scope (a rule is tenant-wide work). It is never a staff directory: an ineligible colleague is absent, exactly like one who does not exist. Keyset-paginated by display name; the items carry a display name and the tenant user id and nothing else. The rule write still checks that a named user is an active user of the tenant (`422 USER_NOT_FOUND`)."
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 25
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            maxLength: 400
+      responses:
+        "200":
+          description: One page of eligible staff.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmFollowUpEligibleStaffList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          description: "`CRM_FOLLOW_UP_DISABLED` (deployment switch off, answered after authorization)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/crm-follow-up/rules/pipeline-options:
+    get:
+      operationId: listCrmFollowUpPipelineOptions
+      tags:
+        - CRM Follow-up
+      summary: List the pipelines the rule editor's trigger filter may name
+      description: "Requires `crm_follow_up.rules.read` (NOT `crm_leads` access) and a deployment with follow-up enabled. Returns the tenant's ACTIVE pipelines as `{ id, code, name }` only (at most 200, ordered by code): no scope, time zone, stages or revision."
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      responses:
+        "200":
+          description: The active pipelines.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrmFollowUpPipelineOptionList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          description: "`CRM_FOLLOW_UP_DISABLED` (deployment switch off, answered after authorization)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/crm-follow-up/rules/simulate:
     post:
       operationId: simulateCrmFollowUpRule
@@ -18223,6 +18491,248 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/crm-leads/contact-link-evidence:
+    get:
+      operationId: listCrmContactLinkEvidence
+      tags:
+        - CRM Leads
+      summary: The tenant's contact link evidence, newest first
+      description: Keyset-paginated (`cursor` from `nextCursor`, `limit` 1-100, default 25; out-of-range values are rejected, not clamped). `status` is `live` (default), `revoked` or `all`. `contactRef` is returned MASKED only (first four characters, an ellipsis, last four; fully masked up to eight characters). Requires `crm_leads.contact_links.read`.
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: leadId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - live
+              - revoked
+              - all
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: A page of contact link evidence.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/CrmContactLink"
+                      nextCursor:
+                        type: string
+                        nullable: true
+                  meta:
+                    type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          description: "`CRM_LEADS_DISABLED` (deployment switch off, answered after authorization)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      operationId: recordCrmContactLink
+      tags:
+        - CRM Leads
+      summary: Record that a platform contact was linked to a lead
+      description: "The ONE audited path by which a platform contact is linked to a CRM person (ADR-0148 section 6). `method` comes from a CLOSED deterministic list (`first_party_form`, `reply_to_addressed_message`); any other value is `400 VALIDATION_ERROR`, and the database refuses it too. `contactRef` and `provenanceRef` are OPAQUE references (never a raw provider id, number or e-mail); there is no free text. A lead that does not exist in this tenant, a deleted or anonymised lead and a channel account the tenant does not own all answer the SAME `404`. The same live link replays as `200` with `duplicate: true`; the contact already live on another lead is `409 CONTACT_ALREADY_LINKED`. High-risk (identity linkage), audited at warning with ids and the method code only. Requires `crm_leads.contact_links.create`. A signed-in person only (`403 INTERACTIVE_SESSION_REQUIRED` for a machine credential); a replay of the same `Idempotency-Key` answers the stored response, a different body with it `409 IDEMPOTENCY_CONFLICT`. Mutation responses never carry the contact reference (the stored replay body must not outlive an erasure). Bodies above 32 KiB are `413 PAYLOAD_TOO_LARGE`."
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: "The existing live link (`duplicate: true`)."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/CrmContactLinkWrite"
+                  meta:
+                    type: object
+        "201":
+          description: The new link.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/CrmContactLinkWrite"
+                  meta:
+                    type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "Conflict: `CRM_LEADS_TENANT_DISABLED`, `CONTACT_ALREADY_LINKED`, `LEAD_MERGED`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: "`CRM_LEADS_DISABLED` (deployment switch off, answered after authorization)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CrmRecordContactLinkRequest"
+  /api/v1/crm-leads/contact-link-evidence/{id}:
+    get:
+      operationId: getCrmContactLinkEvidence
+      tags:
+        - CRM Leads
+      summary: One contact link evidence row
+      description: An id in another tenant answers like a missing one. `contactRef` is returned MASKED only (first four characters, an ellipsis, last four; fully masked up to eight characters). Requires `crm_leads.contact_links.read`.
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The evidence row.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/CrmContactLink"
+                  meta:
+                    type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          description: "`CRM_LEADS_DISABLED` (deployment switch off, answered after authorization)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/crm-leads/contact-link-evidence/{id}/revoke:
+    post:
+      operationId: revokeCrmContactLink
+      tags:
+        - CRM Leads
+      summary: Revoke a contact link
+      description: "Revokes the link in place with a CLOSED reason code; the evidence row is KEPT (nothing deletes it). Not gated by the tenant switch: revoking is the safe direction. A second revoke is `409 ALREADY_REVOKED`. High-risk, audited at warning. Requires `crm_leads.contact_links.revoke`. A signed-in person only (`403 INTERACTIVE_SESSION_REQUIRED` for a machine credential); a replay of the same `Idempotency-Key` answers the stored response, a different body with it `409 IDEMPOTENCY_CONFLICT`. Mutation responses never carry the contact reference (the stored replay body must not outlive an erasure). Bodies above 32 KiB are `413 PAYLOAD_TOO_LARGE`."
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The link was revoked.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/CrmContactLinkRevoked"
+                  meta:
+                    type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "Conflict: `ALREADY_REVOKED`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: "`CRM_LEADS_DISABLED` (deployment switch off, answered after authorization)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CrmRevokeContactLinkRequest"
   /api/v1/crm-leads/conversions/{id}/reverse:
     post:
       operationId: reverseCrmLeadConversion
@@ -21041,6 +21551,107 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/v1/email/senders/{accountId}/test-send:
+    post:
+      tags:
+        - Email
+      operationId: emailTestSendSender
+      summary: Queue one fixed test email through a ready tenant sender (confirmed, rate-limited, high-risk).
+      description: "Issue #1521 (follow-up of #1162). Queues ONE fixed test message (category `system.test_send`, content fixed in code) as the named sender through the ordinary outbox: no provider call happens in the request, and `email:dispatch` sends it later with the same suppression re-check and sender-health freshness gate as any message. Its outcome is visible on the queue (`/admin/email-queue`). The sender must be a connected, verified Mailketing sender identity of THIS tenant that the caller operates under the channel-account rules and that is ready to send now; an unknown id, another tenant's id, an unoperable sender and one that is not ready are one `422 SENDER_UNAVAILABLE`. The recipient must be the caller's own login address or an address on the tenant's test-recipient list; anything else is one `422 RECIPIENT_NOT_ALLOWED`. `confirm` must be `true` (`400` otherwise). Signed-in person only (a machine credential is `403 INTERACTIVE_SESSION_REQUIRED`). `Idempotency-Key` required; a replay answers the stored response and sends nothing more. At most 3 tests per sender and 10 per tenant per hour (`429 RATE_LIMITED`). Audited at `warning` with ids and codes only; the recipient appears only masked. Requires `email.senders.test`."
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - recipient
+                - confirm
+              properties:
+                recipient:
+                  type: string
+                  format: email
+                  maxLength: 254
+                confirm:
+                  type: boolean
+                  enum:
+                    - true
+      responses:
+        "202":
+          description: The test message was queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      messageId:
+                        type: string
+                        format: uuid
+                      status:
+                        type: string
+                        enum:
+                          - queued
+                      senderAccountId:
+                        type: string
+                        format: uuid
+                      recipientMasked:
+                        type: string
+                      recipientSource:
+                        type: string
+                        enum:
+                          - own_login
+                          - allowlist
+                  meta:
+                    type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: IDEMPOTENCY_CONFLICT or SENDER_ROUTING_DISABLED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: Body too large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: SENDER_UNAVAILABLE or RECIPIENT_NOT_ALLOWED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: RATE_LIMITED (per sender or per tenant, last hour).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/email/suppressions:
     get:
       tags:
@@ -21442,13 +22053,187 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/email/test-recipients:
+    get:
+      tags:
+        - Email
+      operationId: emailListTestRecipients
+      summary: The tenant's test-recipient list, addresses masked.
+      description: "Issue #1627 (follow-up of #1521). The addresses, besides a person's own login address, that `POST /api/v1/email/senders/{accountId}/test-send` may mail. Only the MASKED form is returned (the table holds a hash and the masked form, never the address). Bounded by design (at most `limit` per tenant), so it is not paged. Requires `email.test_recipients.manage`."
+      responses:
+        "200":
+          description: The list.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      entries:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/EmailTestRecipient"
+                      limit:
+                        type: integer
+                  meta:
+                    type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags:
+        - Email
+      operationId: emailAddTestRecipient
+      summary: Allow one more address to receive a test email (high-risk, audited).
+      description: "Issue #1627. Adds an address to the tenant's test-recipient list. Only a hash and the masked form are stored. Signed-in person only (a machine credential is `403 INTERACTIVE_SESSION_REQUIRED`). `Idempotency-Key` required; a replay answers the stored response. An address already listed is a no-op answered `200` with `alreadyListed: true`; a full list (25 per tenant) is `409 LIST_FULL`. Audited at `warning` with the MASKED address only. Requires `email.test_recipients.manage`."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - recipient
+              properties:
+                recipient:
+                  type: string
+                  format: email
+                  maxLength: 254
+      responses:
+        "200":
+          description: The address was already listed; nothing changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      alreadyListed:
+                        type: boolean
+                        enum:
+                          - true
+                  meta:
+                    type: object
+        "201":
+          description: The address was added.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      alreadyListed:
+                        type: boolean
+                        enum:
+                          - false
+                      entry:
+                        $ref: "#/components/schemas/EmailTestRecipient"
+                  meta:
+                    type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: IDEMPOTENCY_CONFLICT or LIST_FULL.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: Body too large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/email/test-recipients/{id}:
+    delete:
+      tags:
+        - Email
+      operationId: emailRemoveTestRecipient
+      summary: Stop allowing an address to receive a test email (high-risk, audited).
+      description: "Issue #1627. A hard delete of one list row (a hash and a masked form; the audit row is the record). Signed-in person only. `Idempotency-Key` required. An unknown id, another tenant's id and a malformed id are one `404`. Messages already queued are untouched. Audited at `warning` with the id and the MASKED address only. Requires `email.test_recipients.manage`."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The address was removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      removed:
+                        type: boolean
+                        enum:
+                          - true
+                      id:
+                        type: string
+                        format: uuid
+                  meta:
+                    type: object
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: NOT_FOUND (unknown, another tenant's or malformed id).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: IDEMPOTENCY_CONFLICT.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/email/webhook-callbacks:
     get:
       tags:
         - Email
       operationId: emailListWebhookCallbacks
       summary: The Mailketing callback URLs of this tenant (never the token).
-      description: "Issue #1161. One entry per callback credential (live and revoked) of the Mailketing accounts the caller may see under the channel-account rules: id, account, status, last event. Neither the token nor its hash is returned. `enabled` says whether this deployment accepts callbacks at all; `mode` is always `strict` (events are quarantined, never applied). Requires `email.webhook.read`."
+      description: "Issue #1161. One entry per callback credential (live and revoked) of the Mailketing accounts the caller may see under the channel-account rules: id, account, status, last event. Neither the token nor its hash is returned. `enabled` says whether this deployment accepts callbacks at all; `mode` is `strict` (default: events are quarantined, never applied) or `restrictive-only` (a bounce bound to a provider message id may only ADD an audited, reversible suppression (an unsubscribe only with `EMAIL_WEBHOOK_AUTO_UNSUBSCRIBE=true`); K19.3, `EMAIL_WEBHOOK_MODE`). Requires `email.webhook.read`."
       responses:
         "200":
           description: Callback credentials.
@@ -21470,6 +22255,7 @@ paths:
                         type: string
                         enum:
                           - strict
+                          - restrictive-only
                       authenticity:
                         type: string
                         enum:
@@ -21537,6 +22323,7 @@ paths:
                         type: string
                         enum:
                           - strict
+                          - restrictive-only
                       callbackPath:
                         type: string
                         description: Present only when `revealed` is true. Prefix it with this deployment's public origin and paste it into Mailketing (Integrations, Webhook) for each event type.
@@ -21636,9 +22423,10 @@ paths:
         - Email
       operationId: emailReceiveMailketingWebhook
       security: []
+      x-awcms-session-free: "Mailketing calls it, never a person, and documents no signature: the opaque per-account token in the path only locates the tenant and account, compared in constant time after a per-address bucket and a 32 KiB cap. Every event is quarantined as unauthenticated and changes no state (ADR-0151 section 5 strict); off (EMAIL_WEBHOOK_ENABLED unset) it is a 404."
       summary: Mailketing delivery callbacks for one tenant Mailketing account (quarantined, unauthenticated).
       description: |-
-        Issue #1161, ADR-0151 section 5 (`strict` mode). Called by Mailketing, never by a person or a browser. Mailketing documents NO way to authenticate a callback (no signature, secret header, source-IP list or event id), so every event is treated as UNAUTHENTICATED and changes no message status, suppression, subscriber, consent or customer: an event bound to a message this tenant sent through this account is written to the quarantine (`GET /api/v1/email/provider-events`), where an operator may confirm a bounce or unsubscribe into the suppression list. The opaque `{token}` (`mkw1.<tenantId>.<callbackId>.<secret>`, issued by `POST /api/v1/email/webhook-callbacks`) only LOCATES the tenant and account; only its hash is stored.
+        Issue #1161, ADR-0151 section 5 (`strict` mode; `restrictive-only` per Issue #1478 when the deployment sets `EMAIL_WEBHOOK_MODE`). Called by Mailketing, never by a person or a browser. Mailketing documents NO way to authenticate a callback (no signature, secret header, source-IP list or event id), so every event is treated as UNAUTHENTICATED and changes no message status, suppression, subscriber, consent or customer: an event bound to a message this tenant sent through this account is written to the quarantine (`GET /api/v1/email/provider-events`), where an operator may confirm a bounce or unsubscribe into the suppression list. In `restrictive-only` mode (owner decision K19.3) a bounce (hard, or soft past the threshold) bound to a provider message id of this account ADDS a suppression by itself; an unsubscribe does so only when `EMAIL_WEBHOOK_AUTO_UNSUBSCRIBE=true` (default off; it binds by recipient, so the callback-URL holder could suppress any recipient mailed in 30 days) (`source: provider_report`, never blocks security mail, audited as `email_provider_event.auto_confirmed` with ids only, reversible by deleting the suppression, capped per tenant per hour by `EMAIL_WEBHOOK_AUTO_SUPPRESS_PER_HOUR`, past which the event stays pending); it never creates consent, a subscriber or a customer. The opaque `{token}` (`mkw1.<tenantId>.<callbackId>.<secret>`, issued by `POST /api/v1/email/webhook-callbacks`) only LOCATES the tenant and account; only its hash is stored.
 
         Order of work: (1) `404` when `EMAIL_WEBHOOK_ENABLED` is not `true`; (2) every request is charged to a per-address bucket of FAILED proofs (30 per minute) before any parsing or database work, and refunded once it verifies, so legitimate traffic from shared addresses never fills it (`429` once an address has failed too often); (3) the token shape and a 32 KiB body cap, still without the database; (4) the token verified in constant time inside the tenant it names, on a live callback of a connected Mailketing account with `email` enabled (every failure the same `401`); (5) a per-callback bucket for verified traffic, then the events.
 
@@ -21988,12 +22776,37 @@ paths:
                     properties:
                       status:
                         type: string
+                        description: "`degraded` only on a supervised node (APP_PROCESS_COUNT above 1) while a sibling process is not up, or before this worker has been told about its siblings. The HTTP status stays 200 (liveness)."
                       service:
                         type: string
                       runtime:
                         type: string
                       moduleCount:
                         type: integer
+                      processes:
+                        type: object
+                        description: Present only on a supervised worker (ADR-0172). Slot numbers and states only, no pid or host.
+                        properties:
+                          reportedBy:
+                            type: integer
+                          configured:
+                            type: integer
+                          up:
+                            type: integer
+                          workers:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                workerId:
+                                  type: integer
+                                state:
+                                  type: string
+                                  enum:
+                                    - starting
+                                    - up
+                                    - restarting
+                                    - unknown
                       generatedAt:
                         type: string
                         format: date-time
@@ -28488,6 +29301,7 @@ paths:
         - Newsletter
       summary: Confirm a pending subscription
       security: []
+      x-awcms-session-free: Carries the confirmation token from that email.
       description: |-
         Anonymous and per-IP rate-limited. The moment consent is recorded: `consent_at` and `consent_ip_hash` are written here, because what happened is that somebody followed a link from an inbox.
 
@@ -28523,6 +29337,7 @@ paths:
         - Newsletter
       summary: Subscribe an address to this tenant's newsletter
       security: []
+      x-awcms-session-free: A reader subscribes; confirmation is by email.
       description: |-
         Anonymous and per-IP rate-limited. Idempotent (FR-NWL-005): a second POST for the same address does not create a second row — the unique index over `(tenant_id, email_normalized)` and one `ON CONFLICT` statement do that, not a read-then-write two concurrent submissions could interleave with.
 
@@ -28557,6 +29372,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
               examples:
+                challenge_required:
+                  summary: "`TURNSTILE_REQUIRED` or `TURNSTILE_INVALID`, answered only while a challenge provider is enabled (off by default)"
+                  value:
+                    success: false
+                    error:
+                      code: TURNSTILE_REQUIRED
+                      message: A challenge response is required.
+                    meta:
+                      correlationId: example-correlation-err
                 validation_error:
                   summary: "`VALIDATION_ERROR`"
                   value:
@@ -28659,6 +29483,7 @@ paths:
         - Newsletter
       summary: End a subscription
       security: []
+      x-awcms-session-free: Must work from an email link, for someone who may never have had an account.
       description: |-
         Anonymous, and that is a REQUIREMENT rather than a convenience (PRD §30): unsubscribing must be easy and must not require a login. Takes the token and nothing else — no session, no tenant header, no email address. Requiring any of those would mean a person who wants out has to prove who they are first, and the token already proves they hold the link.
 
@@ -30598,7 +31423,7 @@ paths:
       tags:
         - OMES Control Center
       summary: Worker enrollment challenge redemption (ahliweb/omes#199)
-      description: "`security: []` — deliberately session-UNauthenticated, like POST /api/v1/analytics/collect. The caller is an OMES host pull worker, not an AWCMS session; identity is established by redeeming a single-use enrollment challenge and proving possession of the presented Ed25519 public key's matching private key (X-Omes-Enrollment-Signature, a signature over the raw challenge value). Every response, including a rejection, conforms to the pinned worker-enrollment.response contract vendored under src/modules/omes-control/contracts/v1/ — this endpoint never leaks whether a tenant/server/worker exists via its shape or status code (always 200, `status` distinguishes enrolled/rejected/ token_expired)."
+      description: "`security: []` — deliberately session-UNauthenticated, like POST /api/v1/analytics/collect. The caller is an OMES host pull worker, not an AWCMS session; identity is established by redeeming a single-use enrollment challenge and proving possession of the presented Ed25519 public key's matching private key (X-Omes-Enrollment-Signature). The signed bytes depend on the challenge row's signature_scheme (ADR-0177), which the request never supplies: the raw challenge value for omes-worker-legacy (public_key as PEM SPKI), the context-binding OMES-WORKER-ENROLL-V1 string (challenge, tenant, server, public key, newline separated) for omes-worker-sig-v1/v2 (public_key as base64 of the raw 32-byte key). Every response, including a rejection, conforms to the pinned worker-enrollment.response contract vendored under src/modules/omes-control/contracts/v1/ — this endpoint never leaks whether a tenant/server/worker exists via its shape or status code (always 200, `status` distinguishes enrolled/rejected/ token_expired)."
       operationId: omesWorkerEnroll
       security: []
       requestBody:
@@ -30734,7 +31559,7 @@ paths:
       tags:
         - OMES Control Center
       summary: Poll for a pending allowlisted job (ahliweb/omes#199)
-      description: "`security: []`. Authenticated by Ed25519 signature over a canonical envelope (X-Omes-Worker-Signature) binding tenant/server/worker/path/ timestamp/nonce/body-hash, verified against the enrolled worker's stored public key. Nonce/timestamp replay protection is bounded and persisted (awcms_omes_worker_nonces). Any identity/replay/scope failure answers the pinned worker-poll.response contract's own `re-enroll_required` status rather than an HTTP error — never distinguishing the reason. A returned `job` conforms exactly to the pinned operation-request contract."
+      description: "`security: []`. Authenticated by Ed25519 signature over the canonical string of the worker's stored signature_scheme (ADR-0177; never chosen by the request), verified against the enrolled worker's stored public key. omes-worker-legacy: X-Omes-Worker-Signature over method/path/ tenant/server/worker/timestamp/nonce/body-hash. omes-worker-sig-v1/v2: X-OMES-Signature (canonical base64 of 64 bytes) with X-OMES-Worker-Id (must equal the body worker_id), X-OMES-Timestamp (exactly YYYY-MM-DDTHH:MM:SSZ) and X-OMES-Nonce; v1 signs OMES-WORKER-SIG-V1, v2 adds explicit tenant/server/worker lines. The body hash covers the received bytes, which must be valid UTF-8. Nonce/timestamp replay protection is bounded and persisted (awcms_omes_worker_nonces). Any identity/replay/scope failure answers the pinned worker-poll.response contract's own `re-enroll_required` status rather than an HTTP error — never distinguishing the reason. A returned `job` conforms exactly to the pinned operation-request contract."
       operationId: omesWorkerPoll
       security: []
       requestBody:
@@ -33462,6 +34287,85 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "409":
           description: Not cancellable. One answer for "no such message", "already sent", "already failed", "already cancelled" and "being sent right now" — distinguishing them would hand a narrow grant an existence oracle over the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/push/progress:
+    get:
+      operationId: getPushDeliveryProgress
+      tags:
+        - Push Delivery
+      summary: Snapshot of the tenant's push delivery progress (the stream's REST snapshot and polling fallback)
+      description: 'Issue #1597, ADR-0178, ADR-0154. Counts of push messages per status (`queued`, `retry_wait`, `sending`, `sent`, `failed`, `cancelled`) over the messages CREATED in the last `countWindowDays` (7) days, each count capped at `countCap` (1000; a count equal to the cap means "at least", below it the count is exact); the 20 most recently changed messages (id, status, when) and the `cursor` a stream resumes from. Never a subscription, an endpoint or token (raw, masked or hashed), a recipient, a title, a body, a target path, a provider name or id, or an error text. It is the page''s state with no stream, the polling fallback, and what a client re-fetches on `snapshot-required`. Requires `push_delivery.progress.read`; a push queue belongs to the tenant, so every holder sees the whole tenant''s queue and nothing of another tenant''s.'
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      responses:
+        "200":
+          description: The progress snapshot.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/PushDeliveryProgressSnapshot"
+                  meta:
+                    type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/push/progress/stream:
+    get:
+      operationId: streamPushDeliveryProgress
+      tags:
+        - Push Delivery
+      summary: Server-Sent Events stream of the tenant's push delivery progress, re-authorized every tick
+      description: |-
+        Issue #1597, ADR-0178, ADR-0154. `text/event-stream` from the existing Bun process; there is no WebSocket. A projection of committed `awcms_push_messages` rows: a frame never causes a send, an enqueue or a status change. Distinct from `GET /api/v1/push/stream` (the queue summary under `push_delivery.diagnostics.read`): this one also names WHICH messages changed, under its own permission.
+
+        **Opening.** A present `Origin` that is not the site's own origin, or `Sec-Fetch-Site: cross-site`, or `Sec-Fetch-Mode: navigate`, is refused with `403 ORIGIN_REFUSED` before any work. The caller needs `push_delivery.progress.read`; otherwise `401`/`403`. Over the per-actor, per-tenant or per-instance cap the answer is `429 STREAM_CAPACITY_REACHED` with `Retry-After`, never a queued stream. A client resumes by sending the last event id back as `Last-Event-ID` (`EventSource` does this by itself).
+
+        **Events.** Every data event carries `id: <cursor>` (a database keyset position). `progress` carries a `PushDeliveryProgressFrame`: the current counts (coalesced, latest value per tick) and the messages that changed since the previous cursor, at most 50; a tick with nothing new writes a heartbeat comment instead. `snapshot-required` means re-fetch `GET /api/v1/push/progress`: the `Last-Event-ID` was malformed, foreign or purged, or more than 50 messages changed at once. Terminal: `authorization-revoked` (do NOT reconnect; the `push_delivery.progress.read` permission or the session ended; audited). Other terminal events: `stream-error` (the database refused; back off with jitter), `slow-consumer` (the client fell behind and was evicted) and `stream-expired` (the 10-minute lifetime ended; reconnect with the cursor). Re-authorized every 5 s, which is also the revocation latency.
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: The cursor of the last event received, sent back on reconnect.
+          schema:
+            type: string
+            maxLength: 256
+      responses:
+        "200":
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          description: A connection cap is reached; retry after `Retry-After` seconds or use the snapshot.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: The database refused the opening transaction; retry later.
           content:
             application/json:
               schema:
@@ -38412,6 +39316,7 @@ paths:
         - Telegram Engagement
       summary: Receive a Telegram update for one customer bot (called by Telegram)
       security: []
+      x-awcms-session-free: "Telegram's Bot API calls it for one CUSTOMER bot, never a person (ADR-0152 section 4, Issue #1156). The credential is the opaque per-bot callback token in the path (proven against a stored SHA-256; it names the tenant and endpoint, nothing in the body does) plus X-Telegram-Bot-Api-Secret-Token compared in constant time before the body is read; every failure is one generic 401; off (TELEGRAM_ENGAGEMENT_ENABLED unset) it is a 404."
       description: |-
         Called by Telegram, never by a person. One route per customer bot: the `callbackToken` (`tge1.<tenantId>.<endpointId>.<secret>`) is generated by the server, registered with Telegram through `setWebhook`, and stored only as a SHA-256. The bot, the tenant and the business scope are resolved from it, NEVER from the update body.
 
@@ -39001,6 +39906,7 @@ paths:
       tags:
         - Telegram Delivery
       security: []
+      x-awcms-session-free: Telegram's Bot API calls it, never a person. The credential is X-Telegram-Bot-Api-Secret-Token, compared in constant time before any body read; off (TELEGRAM_ENABLED unset) it is a 404 (ADR-0140 section 7).
       summary: Telegram's `message` updates (the bot webhook).
       description: |-
         The ONLY route of this module that is not authenticated by a session or machine credential, and it is not meant to be called by a browser or by a person. Telegram calls it after an operator registered it with `bun run telegram:webhook:register` (`allowed_updates=["message"]`). There is no tenant in the path (one bot per deployment); the tenant is resolved from the one-time code or from the binding found by the chat's keyed hash, never from the payload.
@@ -41070,7 +41976,7 @@ paths:
       tags:
         - Website Engagement
       summary: Create a website source (token shown once)
-      description: "Requires `website_engagement.sources.manage` and a signed-in person. Audited at warning. The response carries the token ONCE (`token`, `revealed: true`); a replay of the same `Idempotency-Key` answers the stored body WITHOUT it (`revealed: false`). `409 SOURCE_CODE_TAKEN` for a duplicate code; `422 DOMAIN_NOT_FOUND` when a listed domain is not a live domain of this tenant (another tenant's domain answers the same)."
+      description: "Requires `website_engagement.sources.manage` and a signed-in person. Audited at warning. The response carries the token ONCE (`token`, `revealed: true`), sent `Cache-Control: no-store`; a replay of the same `Idempotency-Key` answers the stored body WITHOUT it (`revealed: false`). `409 SOURCE_CODE_TAKEN` for a duplicate code; `422 DOMAIN_NOT_FOUND` when a listed domain is not a live domain of this tenant (another tenant's domain answers the same)."
       parameters:
         - $ref: "#/components/parameters/CorrelationId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -41296,7 +42202,7 @@ paths:
       tags:
         - Website Engagement
       summary: Rotate a source's token (shown once)
-      description: "Requires `website_engagement.sources.manage` and a signed-in person. Audited at warning. The previous token stops working IMMEDIATELY (no grace window). The new token is in this response ONCE (`revealed: true`); a replay of the same `Idempotency-Key` answers the stored body without it, so a lost token is recovered by rotating again with a new key, never by reading it back. A revoked source cannot be rotated (`409 SOURCE_REVOKED`)."
+      description: "Requires `website_engagement.sources.manage` and a signed-in person. Audited at warning. The previous token stops working IMMEDIATELY (no grace window). The new token is in this response ONCE (`revealed: true`), which is sent `Cache-Control: no-store`; a replay of the same `Idempotency-Key` answers the stored body without it, so a lost token is recovered by rotating again with a new key, never by reading it back. A revoked source cannot be rotated (`409 SOURCE_REVOKED`)."
       parameters:
         - $ref: "#/components/parameters/CorrelationId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -41340,6 +42246,7 @@ paths:
         - Website Engagement
       summary: Submit a website contact request, lead or interaction
       security: []
+      x-awcms-session-free: A visitor's browser posts a website contact request, lead or interaction. Authenticated by the per-source token in the body and the verified Origin host (ADR-0155), rate-limited per address and per source, with one uniform refusal before the source is proven.
       description: |-
         PUBLIC and unauthenticated by design. Authenticated by the per-source token in the body (`sourceToken`, opaque, shown once to the tenant's administrator, stored only as a keyed hash) AND by the request's verified `Origin` host, which must be a domain registered for that source. The token is a bearer secret that sits in a page's source, so the Origin check, the challenge and the rate limits are co-equal controls, not optional ones.
 
@@ -42463,6 +43370,7 @@ paths:
       tags:
         - WhatsApp Delivery
       security: []
+      x-awcms-session-free: "Meta's WhatsApp Cloud API calls it, never a person (Issue #1143). Two credentials, both compared in constant time: the opaque per-account callback token in the path (tenant and account are resolved from it, never from the payload) and X-Hub-Signature-256, the HMAC-SHA256 of the exact body under that number's app secret. Every refusal is one 401; a per-(tenant, address) bucket answers 429 before any database work; off (WHATSAPP_ENABLED unset) it is a 404."
       summary: Meta Cloud API webhooks for one tenant-owned number.
       description: "Called by Meta, never by a person or a browser. Authenticated by TWO facts, both compared in constant time: the callback token in the path and `X-Hub-Signature-256`, the HMAC-SHA256 of the exact request body under that number's Meta app secret (stored write-only). Order: (1) `404` when `WHATSAPP_ENABLED` is not `true`; (2) BEFORE any database work, a per-ADDRESS bucket of unverified requests (refunded when a request verifies, so forged tokens naming random tenants cannot evade it) and a per-(tenant of the token, address) attempt bucket, `429` with `retry-after` when either is exhausted (Meta retries a non-200, so nothing is dropped, only delayed); (3) the body, capped at 128 KiB, as raw bytes: the HMAC is computed over them before anything is decoded, and a signed body that is not UTF-8 JSON is accepted and applied nowhere; (4) in the token's tenant transaction, verification (a bad token, an inactive or rotated subscription, a number without a live WABA, a missing app secret, or a wrong or missing signature are ONE `401`, counted against a smaller per-(tenant, address) denial bucket that answers `429`); (5) the body hash is recorded per subscription and a repeated body (a replay or a provider retry) changes nothing; (6) the payload is read WITHIN the token's binding: an entry of another WABA, or a `messages` change of another phone number id, is dropped. Statuses reconcile only rows of the bound sender with that provider message id (and that recipient, when Meta names it), forward-only (sent, delivered, read; failed only before delivery); inbound messages open the 24-hour customer-service window of (that number, that recipient hash) and NOTHING of their content is read or stored; template status, messaging-limit and account events update the bound WABA's records only. Answered `200` with `{}`."
       parameters:
@@ -44312,6 +45220,21 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BlogContentBlock"
+    BlogDeleteReceipt:
+      type: object
+      description: "What a soft delete answers: the id that was deleted and a constant flag. The deleted row is NOT returned (restore returns it)."
+      required:
+        - id
+        - deleted
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        deleted:
+          type: boolean
+          enum:
+            - true
     BlogInstitution:
       type: object
       required:
@@ -49956,6 +50879,88 @@ components:
               - email
               - phone
               - platform_id
+    CrmContactLink:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        leadId:
+          type: string
+          format: uuid
+        channelAccountId:
+          type: string
+          format: uuid
+        contactRef:
+          type: string
+          nullable: true
+          description: "The adapter's OPAQUE platform contact reference, always MASKED here: the first four characters, an ellipsis and the last four for a reference of more than eight characters, a fixed `****` for a shorter one. The whole value never leaves the API. Null once erased with the person."
+        method:
+          $ref: "#/components/schemas/CrmContactLinkMethod"
+        provenanceRef:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        recordedAt:
+          type: string
+          format: date-time
+        recordedBy:
+          type: string
+          format: uuid
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+        revokedBy:
+          type: string
+          format: uuid
+          nullable: true
+        revokeReason:
+          type: string
+          nullable: true
+          enum:
+            - wrong_person
+            - customer_request
+            - no_longer_valid
+            - lead_anonymized
+            - null
+        erasedAt:
+          type: string
+          format: date-time
+          nullable: true
+    CrmContactLinkMethod:
+      type: string
+      enum:
+        - first_party_form
+        - reply_to_addressed_message
+      description: The CLOSED list of deterministic link methods (ADR-0148 section 6). Adding one needs an ADR amendment.
+    CrmContactLinkRevoked:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        revoked:
+          type: boolean
+    CrmContactLinkRevokeReason:
+      type: string
+      enum:
+        - wrong_person
+        - customer_request
+        - no_longer_valid
+        - lead_anonymized
+      description: A closed code, never free text. `lead_anonymized` is written only by the erasure itself.
+    CrmContactLinkWrite:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        method:
+          $ref: "#/components/schemas/CrmContactLinkMethod"
+        duplicate:
+          type: boolean
     CrmContactPoint:
       type: object
       properties:
@@ -50232,6 +51237,62 @@ components:
                 type: string
                 format: date
               description: Local dates on which no work happens.
+    CrmFollowUpEligibleStaffList:
+      type: object
+      properties:
+        success:
+          type: boolean
+          enum:
+            - true
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  tenantUserId:
+                    type: string
+                    format: uuid
+                  displayName:
+                    type: string
+                required:
+                  - tenantUserId
+                  - displayName
+            nextCursor:
+              type: string
+              nullable: true
+        meta:
+          type: object
+    CrmFollowUpPipelineOptionList:
+      type: object
+      properties:
+        success:
+          type: boolean
+          enum:
+            - true
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  code:
+                    type: string
+                  name:
+                    type: string
+                required:
+                  - id
+                  - code
+                  - name
+        meta:
+          type: object
     CrmFollowUpRevision:
       type: object
       properties:
@@ -51041,6 +52102,35 @@ components:
         reason:
           type: string
           maxLength: 500
+    CrmRecordContactLinkRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - leadId
+        - channelAccountId
+        - contactRef
+        - method
+        - provenanceRef
+        - occurredAt
+      properties:
+        leadId:
+          type: string
+          format: uuid
+        channelAccountId:
+          type: string
+          format: uuid
+        contactRef:
+          type: string
+          pattern: ^[A-Za-z0-9._:-]{1,128}$
+        method:
+          $ref: "#/components/schemas/CrmContactLinkMethod"
+        provenanceRef:
+          type: string
+          pattern: ^[A-Za-z0-9._:-]{1,128}$
+        occurredAt:
+          type: string
+          format: date-time
+          description: When the customer did the thing that proves the link; not in the future (4 minutes of skew; the database CHECK allows 5).
     CrmReverseConversionRequest:
       type: object
       additionalProperties: false
@@ -51056,6 +52146,18 @@ components:
         occurredAt:
           type: string
           format: date-time
+    CrmRevokeContactLinkRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          enum:
+            - wrong_person
+            - customer_request
+            - no_longer_valid
     CrmSourceInput:
       type: object
       additionalProperties: false
@@ -51909,6 +53011,22 @@ components:
         updatedAt:
           type: string
           format: date-time
+    EmailTestRecipient:
+      type: object
+      description: One address on the test-recipient list, masked (first letter and domain). The address itself is never stored or returned.
+      properties:
+        id:
+          type: string
+          format: uuid
+        recipientMasked:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          format: uuid
+          nullable: true
     EmailWebhookCallback:
       type: object
       description: "Issue #1161 - a Mailketing callback credential (a channel-accounts webhook subscription). Never the token or its hash."
@@ -54962,6 +56080,22 @@ components:
           nullable: true
           pattern: ^[a-z]{2}(-[A-Z]{2})?$
           description: Language for the confirmation mail. Falls back to `en`.
+        challengeId:
+          type: string
+          maxLength: 4096
+          description: "Public-form challenge field (Issue #1353). Sent only when a challenge provider is switched on (off by default); absent and ignored otherwise. Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider reads is that provider's own contract."
+        challengeAnswer:
+          type: string
+          maxLength: 4096
+          description: "Public-form challenge field (Issue #1353); see `challengeId`."
+        challengeToken:
+          type: string
+          maxLength: 4096
+          description: "Public-form challenge field (Issue #1353); see `challengeId`. Cloudflare Turnstile reads this field, and still accepts the older `turnstileToken`."
+        turnstileToken:
+          type: string
+          maxLength: 4096
+          description: "Legacy spelling of `challengeToken` for the Cloudflare Turnstile provider (Issue #186). Ignored when no provider is switched on."
       description: There is deliberately no consent field. PRD §30 forbids a pre-ticked consent, and having no field at all is stronger than defaulting one to false — consent is recorded when the confirmation link is followed, so it cannot be defaulted, pre-ticked, or inferred from a submission.
     NewsletterTokenRequest:
       type: object
@@ -55986,6 +57120,21 @@ components:
         videoId:
           type: string
           description: Present when _type is videoNews.
+        title:
+          type: string
+          description: Optional. Present only when _type is videoNews.
+        caption:
+          type: string
+          description: Optional. Present only when _type is videoNews.
+        thumbnailMediaObjectId:
+          type: string
+          description: Optional. Present only when _type is videoNews; the id of the media object the renderer resolves to the thumbnail.
+        durationSeconds:
+          type: number
+          description: Optional. Present only when _type is videoNews; whole seconds when written through the legacy block validator.
+        sourceLabel:
+          type: string
+          description: Optional. Present only when _type is videoNews.
     PortableTextSpan:
       type: object
       required:
@@ -56726,6 +57875,132 @@ components:
         createdAt:
           type: string
           format: date-time
+    PushDeliveryProgressChange:
+      type: object
+      description: A changed message. Id, status and time only.
+      required:
+        - id
+        - status
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - queued
+            - retry_wait
+            - sending
+            - sent
+            - failed
+            - cancelled
+        updatedAt:
+          type: string
+          format: date-time
+    PushDeliveryProgressCounts:
+      type: object
+      description: Push messages created in the counting window, per status, each capped at the snapshot's `countCap` (equal to it means "at least").
+      required:
+        - queued
+        - retry_wait
+        - sending
+        - sent
+        - failed
+        - cancelled
+      properties:
+        queued:
+          type: integer
+        retry_wait:
+          type: integer
+        sending:
+          type: integer
+        sent:
+          type: integer
+        failed:
+          type: integer
+        cancelled:
+          type: integer
+    PushDeliveryProgressFrame:
+      type: object
+      description: The `data` of a `progress` event on the push delivery progress stream (versioned envelope, ADR-0154 section 8). Documented here because SSE frames have no OpenAPI media-type schema of their own.
+      required:
+        - v
+        - topic
+        - resourceId
+        - cursor
+        - at
+        - counts
+        - changes
+      properties:
+        v:
+          type: integer
+          enum:
+            - 1
+        topic:
+          type: string
+          enum:
+            - push.delivery.progress
+        resourceId:
+          type: string
+          enum:
+            - push
+        cursor:
+          type: string
+        at:
+          type: string
+          format: date-time
+        counts:
+          $ref: "#/components/schemas/PushDeliveryProgressCounts"
+        changes:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/PushDeliveryProgressChange"
+    PushDeliveryProgressSnapshot:
+      type: object
+      required:
+        - v
+        - topic
+        - resourceId
+        - cursor
+        - at
+        - counts
+        - countWindowDays
+        - recent
+      properties:
+        v:
+          type: integer
+          enum:
+            - 1
+        topic:
+          type: string
+          enum:
+            - push.delivery.progress
+        resourceId:
+          type: string
+          enum:
+            - push
+        cursor:
+          type: string
+          description: Opaque keyset position; send it as `Last-Event-ID` to stream from here.
+        at:
+          type: string
+          format: date-time
+        counts:
+          $ref: "#/components/schemas/PushDeliveryProgressCounts"
+        countWindowDays:
+          type: integer
+          enum:
+            - 7
+        countCap:
+          type: integer
+          description: Each count is capped here (1000); a count equal to it means "at least this many".
+        recent:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/PushDeliveryProgressChange"
     PushDeploymentConfig:
       type: object
       description: "Deployment-level facts, not tenant configuration: both credentials authenticate the SERVER (an FCM service account belongs to one Firebase project; a VAPID key pair identifies one application server), so there is no per-tenant override and there is not meant to be one."
@@ -58526,6 +59801,28 @@ components:
         commentId:
           type: string
           format: uuid
+    SubmitTopLevelCommentRequest:
+      description: "`SubmitCommentRequest` plus the optional public-form challenge fields (Issue #1353). Only `POST /api/v1/comments` enforces the challenge; a reply and an edit do not take these fields."
+      allOf:
+        - $ref: "#/components/schemas/SubmitCommentRequest"
+        - type: object
+          properties:
+            challengeId:
+              type: string
+              maxLength: 4096
+              description: Sent only when a challenge provider is switched on (off by default); absent and ignored otherwise. Which of `challengeId`, `challengeAnswer` and `challengeToken` a provider reads is that provider's own contract.
+            challengeAnswer:
+              type: string
+              maxLength: 4096
+              description: See `challengeId`.
+            challengeToken:
+              type: string
+              maxLength: 4096
+              description: See `challengeId`. Cloudflare Turnstile reads this field, and still accepts the older `turnstileToken`.
+            turnstileToken:
+              type: string
+              maxLength: 4096
+              description: "Legacy spelling of `challengeToken` for the Cloudflare Turnstile provider (Issue #186)."
     TaxComponentResult:
       type: object
       properties:

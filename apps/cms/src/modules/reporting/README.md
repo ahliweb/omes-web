@@ -96,7 +96,7 @@ declares, on each of its cursor streams, a `dimensional` sink
 function) and, on the descriptor, a `dimensional` contract
 (`ProjectionDimensionalContract`: `resetForTenant`, `readProjectionTotals`,
 `computeSourceTotals`, `exportRows`) — `_shared/module-contract.ts`,
-`MODULE_CONTRACT_VERSION` 4.9.0. This engine stays generic: it hands the
+`MODULE_CONTRACT_VERSION` 4.19.0 (the local fields ride inside upstream's number, see `_shared/module-contract.ts`). This engine stays generic: it hands the
 sink every fetched batch (incremental worker AND rebuild pass) inside the
 same bounded transaction, after the advisory lock and before the cursor
 advance; calls `resetForTenant` from the rebuild reset in the same

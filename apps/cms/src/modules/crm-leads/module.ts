@@ -1,6 +1,10 @@
 import { defineModule } from "../_shared/module-contract";
-import type { SubjectDataDescriptor } from "../_shared/module-contract";
+import type {
+  HighVolumeTableDescriptor,
+  SubjectDataDescriptor
+} from "../_shared/module-contract";
 import {
+  CONTACT_LINKS_ACTIVITY_CODE,
   CONVERSIONS_ACTIVITY_CODE,
   CRM_LEADS_EVENT_TYPES,
   CRM_LEADS_MODULE_KEY,
@@ -47,20 +51,34 @@ const LEAD_PERSON_NOTE =
  * ## Status
  *
  * `active` since the operator screens landed (`/admin/crm-leads`, its `/{id}`
- * detail and `/settings`, with their `navigation` entries in the same change:
- * ADR-0021 criterion 1). The capability itself ships OFF at three levels
+ * detail and `/settings`, then the write screens `/new`, `/deleted` and, under
+ * a lead, `/edit`, `/merge` and `/conversion`, each with its `navigation` entry
+ * or its parent page in the same change: ADR-0021 criterion 1). The capability itself ships OFF at three levels
  * (ADR-0153 section 1): the deployment switch `CRM_LEADS_ENABLED`, Module
  * Management's per-tenant enable, and the module's own tenant switch (default
  * off); with the deployment switch off the screens say so instead of failing.
  * Every route is default-deny.
  */
+/**
+ * Why every crm_leads table below is narrower than the default of all four verbs
+ * (ADR-0153 / `sql/342`, Issue #1166, moved from the central
+ * `RETIRED_TENANT_TABLE_PRIVILEGES` map by Issue #1471): NOT retired, the lead
+ * pipeline is actively written. DELETE is removed everywhere (a lead is
+ * soft-deleted or anonymised, a conversion is reversed, a merge rolled back,
+ * never removed by the runtime). UPDATE is ALSO removed from the immutable
+ * catalog (revisions, stages, edges) and the append-only touches and
+ * assignments; the triggers of sql/344 bind the owner as well.
+ */
+const CRM_LEADS_PRIVILEGE_REASON =
+  "ADR-0153 / sql/342 (Issue #1166). The lead pipeline is actively written but never deleted by the runtime: DELETE is removed everywhere, and UPDATE is also removed from the immutable catalog (revisions, stages, edges) and the append-only touches and assignments; the triggers of sql/344 bind the owner as well.";
+
 export const crmLeadsModule = defineModule({
   key: CRM_LEADS_MODULE_KEY,
   name: "CRM Leads",
   version: "0.1.0",
   status: "active",
   description:
-    "The reusable lead/prospect pipeline (Issue #1166, ADR-0153): a PRE-CUSTOMER context that never owns the customer, the identity or the consent. A tenant defines pipelines whose stage catalog is VERSIONED (a published revision, its stages and its allowed edges are immutable by database trigger; changing a pipeline publishes a new revision and moves leads out of removed stages only through an explicit, audited stage migration), with a CLOSED platform category per stage (new, working, qualified, converted, lost, disqualified) so reports never depend on tenant stage names, and declarative edge guards from a closed set (owner assigned, contact point present, reason required; no expression language). Lead intake (manual, import, api) is idempotent on the source key (kind, channel account, external event id) as well as on the Idempotency-Key; the first source touch is immutable and later touches are appended. Contact points are ciphertext plus a per-tenant, per-kind keyed hash plus a masked form; identity CANDIDATES are exact hash matches inside one tenant and never a merge; a merge is human-verified, concurrency-checked, idempotent, audited and undoable within the tenant's window. Every stage change is an append-only transition row naming the revision it happened under, decided under a row lock with optimistic concurrency. A conversion is RECORDED from the customer authority's confirmation (an opaque external customer reference, never a customer) or a flagged manual path, and reversed by event, never by editing history. Outbox events carry opaque ids and attribution references only. Soft delete, restore and anonymising erasure that keeps funnel counts. A CrmLeadPort lets a downstream authority read lead state and confirm or reverse a conversion.",
+    "The reusable lead/prospect pipeline (Issue #1166, ADR-0153): a PRE-CUSTOMER context that never owns the customer, the identity or the consent. A tenant defines pipelines whose stage catalog is VERSIONED (a published revision, its stages and its allowed edges are immutable by database trigger; changing a pipeline publishes a new revision and moves leads out of removed stages only through an explicit, audited stage migration), with a CLOSED platform category per stage (new, working, qualified, converted, lost, disqualified) so reports never depend on tenant stage names, and declarative edge guards from a closed set (owner assigned, contact point present, reason required; no expression language). Lead intake (manual, import, api) is idempotent on the source key (kind, channel account, external event id) as well as on the Idempotency-Key; the first source touch is immutable and later touches are appended. Contact points are ciphertext plus a per-tenant, per-kind keyed hash plus a masked form; identity CANDIDATES are exact hash matches inside one tenant and never a merge; a merge is human-verified, concurrency-checked, idempotent, audited and undoable within the tenant's window. Every stage change is an append-only transition row naming the revision it happened under, decided under a row lock with optimistic concurrency. A conversion is RECORDED from the customer authority's confirmation (an opaque external customer reference, never a customer) or a flagged manual path, and reversed by event, never by editing history. Outbox events carry opaque ids and attribution references only. Soft delete, restore and anonymising erasure that keeps funnel counts. A CrmLeadPort lets a downstream authority read lead state and confirm or reverse a conversion. Contact link evidence (Issue #1500, ADR-0148 section 6) is the ONE audited path by which a platform contact is linked to a lead: a method from a CLOSED deterministic list, opaque references only, soft revocation, no deletion.",
   dependencies: [
     "tenant_admin",
     "identity_access",
@@ -149,6 +167,24 @@ export const crmLeadsModule = defineModule({
       action: "create",
       description:
         "Record a MANUAL conversion with no confirming authority; stored as authority_unconfirmed and reported separately (audited at warning)"
+    },
+    {
+      activityCode: CONTACT_LINKS_ACTIVITY_CODE,
+      action: "read",
+      description:
+        "Read contact link evidence: which platform contact was linked to which lead, by which closed method, who recorded it and whether it was revoked"
+    },
+    {
+      activityCode: CONTACT_LINKS_ACTIVITY_CODE,
+      action: "create",
+      description:
+        "Record that a platform contact was linked to a lead, with a method from the closed deterministic list (high-risk, audited at warning)"
+    },
+    {
+      activityCode: CONTACT_LINKS_ACTIVITY_CODE,
+      action: "revoke",
+      description:
+        "Revoke a contact link; the evidence row is kept (high-risk, audited at warning)"
     }
   ],
   navigation: [
@@ -163,8 +199,128 @@ export const crmLeadsModule = defineModule({
       path: "/admin/crm-leads/settings",
       order: 87,
       requiredPermission: "crm_leads.pipelines.configure"
+    },
+    {
+      labelKey: "admin.layout.nav_crm_leads_new",
+      path: "/admin/crm-leads/new",
+      order: 88,
+      requiredPermission: "crm_leads.leads.create"
+    },
+    {
+      labelKey: "admin.layout.nav_crm_leads_deleted",
+      path: "/admin/crm-leads/deleted",
+      order: 89,
+      requiredPermission: "crm_leads.leads.restore"
     }
   ],
+  // Issue #1471: the narrowed `awcms_app` privileges, moved verbatim from the
+  // central `RETIRED_TENANT_TABLE_PRIVILEGES` map. Compared exactly, both ways,
+  // by `security:readiness`.
+  expectedPrivileges: [
+    {
+      table: "awcms_crm_leads_settings",
+      appMay: ["SELECT", "INSERT", "UPDATE"],
+      reason: CRM_LEADS_PRIVILEGE_REASON
+    },
+    {
+      table: "awcms_crm_pipelines",
+      appMay: ["SELECT", "INSERT", "UPDATE"],
+      reason: CRM_LEADS_PRIVILEGE_REASON
+    },
+    {
+      table: "awcms_crm_pipeline_revisions",
+      appMay: ["SELECT", "INSERT"],
+      reason: CRM_LEADS_PRIVILEGE_REASON
+    },
+    {
+      table: "awcms_crm_pipeline_stages",
+      appMay: ["SELECT", "INSERT"],
+      reason: CRM_LEADS_PRIVILEGE_REASON
+    },
+    {
+      table: "awcms_crm_pipeline_transitions",
+      appMay: ["SELECT", "INSERT"],
+      reason: CRM_LEADS_PRIVILEGE_REASON
+    },
+    {
+      table: "awcms_crm_leads",
+      appMay: ["SELECT", "INSERT", "UPDATE"],
+      reason: CRM_LEADS_PRIVILEGE_REASON
+    },
+    {
+      table: "awcms_crm_lead_contact_points",
+      appMay: ["SELECT", "INSERT", "UPDATE"],
+      reason: CRM_LEADS_PRIVILEGE_REASON
+    },
+    {
+      table: "awcms_crm_lead_source_touches",
+      appMay: ["SELECT", "INSERT"],
+      reason: CRM_LEADS_PRIVILEGE_REASON
+    },
+    {
+      table: "awcms_crm_lead_transitions",
+      appMay: ["SELECT", "INSERT", "UPDATE"],
+      reason: CRM_LEADS_PRIVILEGE_REASON
+    },
+    {
+      table: "awcms_crm_lead_assignments",
+      appMay: ["SELECT", "INSERT"],
+      reason: CRM_LEADS_PRIVILEGE_REASON
+    },
+    {
+      table: "awcms_crm_lead_conversions",
+      appMay: ["SELECT", "INSERT", "UPDATE"],
+      reason: CRM_LEADS_PRIVILEGE_REASON
+    },
+    {
+      table: "awcms_crm_lead_merges",
+      appMay: ["SELECT", "INSERT", "UPDATE"],
+      reason: CRM_LEADS_PRIVILEGE_REASON
+    }
+  ],
+  // Issue #1467: reasoned refusals this module owns, moved verbatim from the
+  // central `BOUNDED_BY_DESIGN` / `NO_SUBJECT_DATA` lists.
+  exemptions: {
+    boundedByDesign: [
+      {
+        table: "awcms_crm_leads_settings",
+        reason:
+          "ADR-0153 / Issue #1166. One row per tenant (primary key tenant_id), written only by a holder of `pipelines.configure`: the ceiling is the number of tenants. It holds a switch and a window length."
+      },
+      {
+        table: "awcms_crm_pipelines",
+        reason:
+          "ADR-0153 / Issue #1166. AUTHORED by an administrator holding `pipelines.configure`, unique per (tenant, code) and listed at most 200 per tenant; nothing in a request path or a job inserts one. A pipeline is the definition of a process, not traffic."
+      },
+      {
+        table: "awcms_crm_pipeline_revisions",
+        reason:
+          "ADR-0153 / Issue #1166. One row per PUBLISHED revision of an authored pipeline, written only by `pipelines.configure` and only when the definition changes (an identical definition is refused): the ceiling is administrator edits. Immutable by trigger, and must not be purged by age: every lead transition names the revision it happened under (L10)."
+      },
+      {
+        table: "awcms_crm_pipeline_stages",
+        reason:
+          "ADR-0153 / Issue #1166. At most 50 rows per revision (validator and CHECK), written only in the transaction that publishes the revision; bounded by revisions times 50. Immutable by trigger."
+      },
+      {
+        table: "awcms_crm_pipeline_transitions",
+        reason:
+          "ADR-0153 / Issue #1166. At most 400 edges per revision (validator), written only in the transaction that publishes the revision; bounded by revisions times 400. Immutable by trigger."
+      }
+    ],
+    noSubjectData: [
+      {
+        table: "awcms_crm_pipeline_stages",
+        reason:
+          "ADR-0153 / Issue #1166. A stage of a pipeline revision: a tenant-chosen key, name, position and closed category. It describes a step of a process; there is no actor stamp on the row (the revision carries `published_by`) and nothing about a person."
+      },
+      {
+        table: "awcms_crm_pipeline_transitions",
+        reason:
+          "ADR-0153 / Issue #1166. An allowed edge between two stages of a revision with its closed guard codes. It describes a process rule; there is no actor stamp on the row and nothing about a person."
+      }
+    ]
+  },
   subjectData: [
     stamps({
       key: "settings",
@@ -244,6 +400,64 @@ export const crmLeadsModule = defineModule({
       columns: ["merged_by", "reverted_by"],
       rationale: `A merge record for undo, with a non-personal snapshot (ids, stage, version). The tenant-user columns are the reviewer stamps; the free-text note is erased on the prospect's erasure. ${LEAD_PERSON_NOTE}`,
       redactedColumns: ["note"]
+    }),
+    stamps({
+      key: "contact_link_evidence",
+      tableName: "awcms_contact_link_evidence",
+      columns: ["recorded_by", "revoked_by"],
+      rationale: `Evidence that a platform contact was linked to a lead (ADR-0148 section 6): opaque references, a closed method code and staff stamps only. The tenant-user columns are the stamps of who recorded and who revoked the link. The opaque contact reference is erased (and the link revoked) when the lead is anonymised; the row stays as proof that a link existed and by which method. ${LEAD_PERSON_NOTE}`,
+      redactedColumns: ["contact_ref"]
     })
+  ],
+  dataLifecycle: [
+    // Link evidence is proof of how an identity linkage was justified (ADR-0148
+    // I7), not traffic: it is written only by a deliberate, audited act and
+    // revoked in place, so the ceiling is the number of links people record. It
+    // is never purged by age, answering the retention question on the record
+    // rather than by silence. The contact reference is erased with the person.
+    {
+      key: "crm_leads.contact_link_evidence",
+      tableName: "awcms_contact_link_evidence",
+      ownerModuleKey: CRM_LEADS_MODULE_KEY,
+      scope: "tenant",
+      cursorColumn: "recorded_at",
+      retentionClass: "system_event",
+      retentionMinDays: 2555,
+      retentionMaxDays: 3650,
+      defaultRetentionDays: 3650,
+      partition: {
+        eligible: false,
+        rationale:
+          "Bounded by deliberate, audited link acts of staff, not by traffic: a handful of rows per linked person."
+      },
+      archive: {
+        archivable: false,
+        rationale:
+          "Evidence of why a contact was joined to a person. Archiving would only move proof out of the tenant's reach; the contact reference is already erased when the person is anonymised."
+      },
+      deletion: {
+        mode: "hard_delete",
+        rationale:
+          "Not performed by any job and not by the runtime (no DELETE grant, and a trigger refuses it). A link is revoked in place; on the person's anonymising erasure the contact reference is nulled and the row kept as proof of the method. A purge window past the proof horizon is a controller decision recorded in the module README (open question)."
+      },
+      legalHold: { applicable: false, precedence: "not_applicable" },
+      requiredIndexes: [
+        {
+          columns: ["tenant_id", "recorded_at", "id"],
+          purpose:
+            "awcms_contact_link_evidence_list_idx (sql/464) -- the admin list's keyset cursor and any future delegated sweep."
+        }
+      ],
+      batchLimit: 1000,
+      backupRestoreNotes:
+        "Included in ordinary backups. Restoring an old backup can revive a link that was revoked, or a contact reference that was erased, afterwards; after a restore re-apply revocations and erasures recorded in the audit log.",
+      executionMode: "delegated",
+      existingAdopter: {
+        purgeFunctionRef:
+          "none — retained; revoked in place and erased with the person (Issue #1500)",
+        description:
+          "There is deliberately no age-based purge; this descriptor exists so the table answers the retention question on the record rather than by silence."
+      }
+    } satisfies HighVolumeTableDescriptor
   ]
 });

@@ -201,6 +201,26 @@ describe("validateEnv", () => {
       }
     });
 
+    test("#1215: an http APP_URL is refused unless APP_ENV is development (fail-closed)", () => {
+      const refused = (env: Record<string, string>) =>
+        validateEnv({ ...enabled, ...env }).some((p) =>
+          p.includes("CHANNEL_ACCOUNTS_ENABLED=true")
+        );
+
+      expect(
+        refused({ APP_ENV: "production", APP_URL: "http://cms.example.test" })
+      ).toBe(true);
+      expect(
+        refused({ APP_ENV: "test", APP_URL: "http://cms.example.test" })
+      ).toBe(true);
+      expect(
+        refused({ APP_ENV: "development", APP_URL: "http://localhost:4321" })
+      ).toBe(false);
+      expect(
+        refused({ APP_ENV: "production", APP_URL: "https://cms.example.test" })
+      ).toBe(false);
+    });
+
     test("a disabled module does not care about APP_URL beyond the global rule", () => {
       expect(
         validateEnv({ ...base, CHANNEL_ACCOUNTS_ENABLED: "false" })
@@ -368,8 +388,11 @@ describe("validateEnv", () => {
 
 describe("multi-instance rate limiter (#1285)", () => {
   const has = (env: Record<string, string | undefined>) =>
-    validateEnv({ ...base, ...env }).some((p) =>
-      p.includes("APP_INSTANCE_COUNT")
+    validateEnv({ ...base, ...env }).some(
+      (p) =>
+        p.includes("APP_INSTANCE_COUNT") &&
+        !p.includes("AUTH_IP_HASH_SECRET") &&
+        !p.includes("COMMENTS_TIMING_SECRET")
     );
 
   test("one instance (or unset) needs no Redis", () => {
@@ -396,5 +419,93 @@ describe("multi-instance rate limiter (#1285)", () => {
   test("a malformed or zero count is rejected by the int rule", () => {
     expect(has({ APP_INSTANCE_COUNT: "0" })).toBe(true);
     expect(has({ APP_INSTANCE_COUNT: "two" })).toBe(true);
+  });
+});
+
+describe("IP hash secret with more than one effective instance (#1577)", () => {
+  const redis = {
+    REDIS_ENABLED: "true",
+    REDIS_URL: "redis://redis:6379"
+  };
+  const has = (env: Record<string, string | undefined>) =>
+    validateEnv({ ...base, ...env }).some((p) =>
+      p.includes("AUTH_IP_HASH_SECRET kosong")
+    );
+
+  test("one effective instance does not need the secret", () => {
+    expect(has({})).toBe(false);
+    expect(has({ APP_INSTANCE_COUNT: "1" })).toBe(false);
+  });
+
+  test("more than one instance without the secret fails closed", () => {
+    expect(has({ ...redis, APP_INSTANCE_COUNT: "2" })).toBe(true);
+    expect(
+      has({ ...redis, APP_INSTANCE_COUNT: "2", AUTH_IP_HASH_SECRET: "  " })
+    ).toBe(true);
+  });
+
+  test("a documented placeholder counts as unset", () => {
+    expect(
+      has({
+        ...redis,
+        APP_INSTANCE_COUNT: "2",
+        AUTH_IP_HASH_SECRET: "change-me"
+      })
+    ).toBe(true);
+  });
+
+  test("more than one instance with a real secret passes", () => {
+    expect(
+      has({
+        ...redis,
+        APP_INSTANCE_COUNT: "2",
+        AUTH_IP_HASH_SECRET: "a-real-shared-secret-value"
+      })
+    ).toBe(false);
+  });
+});
+
+describe("comments timing secret with more than one effective instance (#1578)", () => {
+  const redis = {
+    REDIS_ENABLED: "true",
+    REDIS_URL: "redis://redis:6379"
+  };
+  const has = (env: Record<string, string | undefined>) =>
+    validateEnv({ ...base, ...env }).some((p) =>
+      p.includes("COMMENTS_TIMING_SECRET kosong")
+    );
+
+  test("one effective instance does not need the secret", () => {
+    expect(has({})).toBe(false);
+    expect(has({ APP_INSTANCE_COUNT: "1" })).toBe(false);
+  });
+
+  test("more than one instance without the secret fails closed", () => {
+    expect(has({ ...redis, APP_INSTANCE_COUNT: "2" })).toBe(true);
+    expect(
+      has({ ...redis, APP_INSTANCE_COUNT: "2", COMMENTS_TIMING_SECRET: "  " })
+    ).toBe(true);
+  });
+
+  test("every placeholder the runtime rejects counts as unset", () => {
+    for (const value of ["change-me", "changeme", "secret", "Replace-Me"]) {
+      expect(
+        has({
+          ...redis,
+          APP_INSTANCE_COUNT: "2",
+          COMMENTS_TIMING_SECRET: value
+        })
+      ).toBe(true);
+    }
+  });
+
+  test("more than one instance with a real secret passes", () => {
+    expect(
+      has({
+        ...redis,
+        APP_INSTANCE_COUNT: "2",
+        COMMENTS_TIMING_SECRET: "a-real-shared-secret-value"
+      })
+    ).toBe(false);
   });
 });

@@ -1,12 +1,14 @@
 {
-  "packVersion": 1,
-  "contractSha256": "522102b924746c83521988f9989170f2447bc137e50f07839491ba04eaa07f4e",
+  "packVersion": 2,
+  "contractVersion": "0.1.0",
+  "contractSha256": "d8a70c8612592eb1f2a30cdb59fbd031ed83d33bde4f995cc714587fcaaa400d",
+  "contentSha256": "4fe2b83a0fee759b67a3adfc29d9f22e34d3dd9e79f8660fd4ddd710e52f93e7",
   "summary": {
-    "operations": 874,
-    "fixtures": 2046,
-    "declared": 13,
-    "generated": 2033,
-    "skipped": 5
+    "operations": 887,
+    "fixtures": 2078,
+    "declared": 21,
+    "generated": 2057,
+    "skipped": 6
   },
   "sharedResponses": {
     "BadRequest": {
@@ -3144,6 +3146,71 @@
       },
       "operationId": "listOwnAuthSessions"
     },
+    "POST /api/v1/auth/sessions/end-everywhere": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "revokedCount": 1
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "endOwnSessionsEverywhere",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "currentPassword": "example"
+        }
+      }
+    },
     "POST /api/v1/auth/sessions/revoke-all": {
       "responses": {
         "200": {
@@ -3858,10 +3925,13 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
-            "data": {}
+            "data": {
+              "id": "3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03",
+              "deleted": true
+            }
           }
         },
         "400": {
@@ -4117,11 +4187,11 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
+              "id": "3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03",
               "deleted": true
             }
           }
@@ -4466,10 +4536,13 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
-            "data": {}
+            "data": {
+              "id": "3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03",
+              "deleted": true
+            }
           }
         },
         "400": {
@@ -4540,7 +4613,12 @@
                         {}
                       ],
                       "provider": "example",
-                      "videoId": "example"
+                      "videoId": "example",
+                      "title": "example",
+                      "caption": "example",
+                      "thumbnailMediaObjectId": "example",
+                      "durationSeconds": 1,
+                      "sourceLabel": "example"
                     }
                   ],
                   "status": "draft",
@@ -4632,7 +4710,12 @@
                     {}
                   ],
                   "provider": "example",
-                  "videoId": "example"
+                  "videoId": "example",
+                  "title": "example",
+                  "caption": "example",
+                  "thumbnailMediaObjectId": "example",
+                  "durationSeconds": 1,
+                  "sourceLabel": "example"
                 }
               ],
               "status": "draft",
@@ -4743,7 +4826,12 @@
                 {}
               ],
               "provider": "example",
-              "videoId": "example"
+              "videoId": "example",
+              "title": "example",
+              "caption": "example",
+              "thumbnailMediaObjectId": "example",
+              "durationSeconds": 1,
+              "sourceLabel": "example"
             }
           ],
           "locale": "example",
@@ -4887,7 +4975,12 @@
                     {}
                   ],
                   "provider": "example",
-                  "videoId": "example"
+                  "videoId": "example",
+                  "title": "example",
+                  "caption": "example",
+                  "thumbnailMediaObjectId": "example",
+                  "durationSeconds": 1,
+                  "sourceLabel": "example"
                 }
               ],
               "status": "draft",
@@ -4980,7 +5073,12 @@
                     {}
                   ],
                   "provider": "example",
-                  "videoId": "example"
+                  "videoId": "example",
+                  "title": "example",
+                  "caption": "example",
+                  "thumbnailMediaObjectId": "example",
+                  "durationSeconds": 1,
+                  "sourceLabel": "example"
                 }
               ],
               "status": "draft",
@@ -5079,7 +5177,12 @@
                 {}
               ],
               "provider": "example",
-              "videoId": "example"
+              "videoId": "example",
+              "title": "example",
+              "caption": "example",
+              "thumbnailMediaObjectId": "example",
+              "durationSeconds": 1,
+              "sourceLabel": "example"
             }
           ],
           "locale": "example",
@@ -5098,77 +5201,12 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "tenantId": "00000000-0000-4000-8000-000000000000",
-              "authorTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "slug": "example",
-              "excerpt": "example",
-              "contentJson": {
-                "blocks": [
-                  {
-                    "type": "paragraph",
-                    "text": "example"
-                  }
-                ]
-              },
-              "contentText": "example",
-              "bodyPortableText": [
-                {
-                  "_type": "block",
-                  "_key": "example",
-                  "style": "normal",
-                  "listItem": "bullet",
-                  "level": 1,
-                  "children": [
-                    {
-                      "_type": "span",
-                      "_key": "example",
-                      "text": "example",
-                      "marks": [
-                        "example"
-                      ]
-                    }
-                  ],
-                  "markDefs": [
-                    {
-                      "_type": "link",
-                      "_key": "example",
-                      "href": "example"
-                    }
-                  ],
-                  "items": [
-                    {}
-                  ],
-                  "provider": "example",
-                  "videoId": "example"
-                }
-              ],
-              "status": "draft",
-              "visibility": "public",
-              "featuredMediaId": "00000000-0000-4000-8000-000000000000",
-              "seoTitle": "example",
-              "metaDescription": "example",
-              "canonicalUrl": "example",
-              "locale": "example",
-              "pageType": "standard",
-              "parentPageId": "00000000-0000-4000-8000-000000000000",
-              "menuOrder": 1,
-              "publishedAt": "2026-01-01T00:00:00Z",
-              "scheduledAt": "2026-01-01T00:00:00Z",
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z",
-              "version": 1,
-              "redirectCapture": {
-                "outcome": "created",
-                "redirectId": "00000000-0000-4000-8000-000000000000",
-                "code": "SOURCE_CONFLICT",
-                "message": "example"
-              }
+              "id": "3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03",
+              "deleted": true
             }
           }
         },
@@ -5542,7 +5580,12 @@
                     {}
                   ],
                   "provider": "example",
-                  "videoId": "example"
+                  "videoId": "example",
+                  "title": "example",
+                  "caption": "example",
+                  "thumbnailMediaObjectId": "example",
+                  "durationSeconds": 1,
+                  "sourceLabel": "example"
                 }
               ],
               "status": "draft",
@@ -5662,7 +5705,12 @@
                 {}
               ],
               "provider": "example",
-              "videoId": "example"
+              "videoId": "example",
+              "title": "example",
+              "caption": "example",
+              "thumbnailMediaObjectId": "example",
+              "durationSeconds": 1,
+              "sourceLabel": "example"
             }
           ],
           "locale": "example",
@@ -5734,7 +5782,12 @@
                     {}
                   ],
                   "provider": "example",
-                  "videoId": "example"
+                  "videoId": "example",
+                  "title": "example",
+                  "caption": "example",
+                  "thumbnailMediaObjectId": "example",
+                  "durationSeconds": 1,
+                  "sourceLabel": "example"
                 }
               ],
               "status": "draft",
@@ -5836,7 +5889,12 @@
                     {}
                   ],
                   "provider": "example",
-                  "videoId": "example"
+                  "videoId": "example",
+                  "title": "example",
+                  "caption": "example",
+                  "thumbnailMediaObjectId": "example",
+                  "durationSeconds": 1,
+                  "sourceLabel": "example"
                 }
               ],
               "status": "draft",
@@ -5944,7 +6002,12 @@
                 {}
               ],
               "provider": "example",
-              "videoId": "example"
+              "videoId": "example",
+              "title": "example",
+              "caption": "example",
+              "thumbnailMediaObjectId": "example",
+              "durationSeconds": 1,
+              "sourceLabel": "example"
             }
           ],
           "locale": "example",
@@ -5969,86 +6032,12 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "tenantId": "00000000-0000-4000-8000-000000000000",
-              "authorTenantUserId": "00000000-0000-4000-8000-000000000000",
-              "title": "example",
-              "slug": "example",
-              "excerpt": "example",
-              "contentJson": {
-                "blocks": [
-                  {
-                    "type": "paragraph",
-                    "text": "example"
-                  }
-                ]
-              },
-              "contentText": "example",
-              "bodyPortableText": [
-                {
-                  "_type": "block",
-                  "_key": "example",
-                  "style": "normal",
-                  "listItem": "bullet",
-                  "level": 1,
-                  "children": [
-                    {
-                      "_type": "span",
-                      "_key": "example",
-                      "text": "example",
-                      "marks": [
-                        "example"
-                      ]
-                    }
-                  ],
-                  "markDefs": [
-                    {
-                      "_type": "link",
-                      "_key": "example",
-                      "href": "example"
-                    }
-                  ],
-                  "items": [
-                    {}
-                  ],
-                  "provider": "example",
-                  "videoId": "example"
-                }
-              ],
-              "status": "draft",
-              "visibility": "public",
-              "featuredMediaId": "00000000-0000-4000-8000-000000000000",
-              "seoImageMediaId": "00000000-0000-4000-8000-000000000000",
-              "seoTitle": "example",
-              "metaDescription": "example",
-              "canonicalUrl": "example",
-              "locale": "example",
-              "translationGroupId": "00000000-0000-4000-8000-000000000000",
-              "autoInternalTagLinksDisabled": true,
-              "publishedAt": "2026-01-01T00:00:00Z",
-              "scheduledAt": "2026-01-01T00:00:00Z",
-              "unpublishAt": "2026-01-01T00:00:00Z",
-              "createdAt": "2026-01-01T00:00:00Z",
-              "updatedAt": "2026-01-01T00:00:00Z",
-              "version": 1,
-              "termIds": [
-                "00000000-0000-4000-8000-000000000000"
-              ],
-              "institutionIds": [
-                "00000000-0000-4000-8000-000000000000"
-              ],
-              "regionCode": "example",
-              "authorByline": "example",
-              "redirectCapture": {
-                "outcome": "created",
-                "redirectId": "00000000-0000-4000-8000-000000000000",
-                "code": "SOURCE_CONFLICT",
-                "message": "example"
-              }
+              "id": "3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03",
+              "deleted": true
             }
           }
         },
@@ -6118,7 +6107,12 @@
                     {}
                   ],
                   "provider": "example",
-                  "videoId": "example"
+                  "videoId": "example",
+                  "title": "example",
+                  "caption": "example",
+                  "thumbnailMediaObjectId": "example",
+                  "durationSeconds": 1,
+                  "sourceLabel": "example"
                 }
               ],
               "status": "draft",
@@ -6410,7 +6404,12 @@
                     {}
                   ],
                   "provider": "example",
-                  "videoId": "example"
+                  "videoId": "example",
+                  "title": "example",
+                  "caption": "example",
+                  "thumbnailMediaObjectId": "example",
+                  "durationSeconds": 1,
+                  "sourceLabel": "example"
                 }
               ],
               "status": "draft",
@@ -6529,7 +6528,12 @@
                         {}
                       ],
                       "provider": "example",
-                      "videoId": "example"
+                      "videoId": "example",
+                      "title": "example",
+                      "caption": "example",
+                      "thumbnailMediaObjectId": "example",
+                      "durationSeconds": 1,
+                      "sourceLabel": "example"
                     }
                   ],
                   "excerpt": "example",
@@ -6611,7 +6615,12 @@
                     {}
                   ],
                   "provider": "example",
-                  "videoId": "example"
+                  "videoId": "example",
+                  "title": "example",
+                  "caption": "example",
+                  "thumbnailMediaObjectId": "example",
+                  "durationSeconds": 1,
+                  "sourceLabel": "example"
                 }
               ],
               "excerpt": "example",
@@ -6691,7 +6700,12 @@
                     {}
                   ],
                   "provider": "example",
-                  "videoId": "example"
+                  "videoId": "example",
+                  "title": "example",
+                  "caption": "example",
+                  "thumbnailMediaObjectId": "example",
+                  "durationSeconds": 1,
+                  "sourceLabel": "example"
                 }
               ],
               "status": "draft",
@@ -6886,7 +6900,12 @@
                     {}
                   ],
                   "provider": "example",
-                  "videoId": "example"
+                  "videoId": "example",
+                  "title": "example",
+                  "caption": "example",
+                  "thumbnailMediaObjectId": "example",
+                  "durationSeconds": 1,
+                  "sourceLabel": "example"
                 }
               ],
               "status": "draft",
@@ -7165,10 +7184,13 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
-            "data": {}
+            "data": {
+              "id": "3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03",
+              "deleted": true
+            }
           }
         },
         "400": {
@@ -7325,17 +7347,12 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
             "data": {
-              "id": "00000000-0000-4000-8000-000000000000",
-              "tenantId": "00000000-0000-4000-8000-000000000000",
-              "taxonomyType": "category",
-              "parentId": "00000000-0000-4000-8000-000000000000",
-              "name": "example",
-              "slug": "example",
-              "description": "example"
+              "id": "3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03",
+              "deleted": true
             }
           }
         },
@@ -7518,10 +7535,13 @@
       "responses": {
         "200": {
           "contentType": "application/json",
-          "source": "generated",
+          "source": "declared",
           "value": {
             "success": true,
-            "data": {}
+            "data": {
+              "id": "3f6c1a52-8d0e-4b7a-9a41-2c5e7b9d1f03",
+              "deleted": true
+            }
           }
         },
         "400": {
@@ -11888,15 +11908,18 @@
           "source": "generated",
           "value": {
             "success": true,
-            "data": [
-              {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "accountId": "00000000-0000-4000-8000-000000000000",
-                "tenantUserId": "00000000-0000-4000-8000-000000000000",
-                "kind": "owner",
-                "createdAt": "2026-01-01T00:00:00Z"
-              }
-            ],
+            "data": {
+              "items": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000000",
+                  "accountId": "00000000-0000-4000-8000-000000000000",
+                  "tenantUserId": "00000000-0000-4000-8000-000000000000",
+                  "kind": "owner",
+                  "createdAt": "2026-01-01T00:00:00Z"
+                }
+              ],
+              "nextCursor": "example"
+            },
             "meta": {}
           }
         },
@@ -12397,7 +12420,8 @@
                 "version": 1,
                 "accessMode": "assigned"
               },
-              "credentialErased": true
+              "credentialErased": true,
+              "connectionRevoked": true
             },
             "meta": {}
           }
@@ -12653,30 +12677,33 @@
           "source": "generated",
           "value": {
             "success": true,
-            "data": [
-              {
-                "id": "00000000-0000-4000-8000-000000000000",
-                "provider": "example",
-                "authMode": "oauth2",
-                "grantState": "pending",
-                "label": "example",
-                "grantedScopes": [
-                  "example"
-                ],
-                "issuedAt": "2026-01-01T00:00:00Z",
-                "expiresAt": "2026-01-01T00:00:00Z",
-                "refreshExpiresAt": "2026-01-01T00:00:00Z",
-                "revokedAt": "2026-01-01T00:00:00Z",
-                "hasAccessCredential": true,
-                "awaitingExchange": true,
-                "connectedBy": "00000000-0000-4000-8000-000000000000",
-                "businessScope": {
-                  "type": "example",
-                  "id": "00000000-0000-4000-8000-000000000000"
-                },
-                "createdAt": "2026-01-01T00:00:00Z"
-              }
-            ],
+            "data": {
+              "items": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000000",
+                  "provider": "example",
+                  "authMode": "oauth2",
+                  "grantState": "pending",
+                  "label": "example",
+                  "grantedScopes": [
+                    "example"
+                  ],
+                  "issuedAt": "2026-01-01T00:00:00Z",
+                  "expiresAt": "2026-01-01T00:00:00Z",
+                  "refreshExpiresAt": "2026-01-01T00:00:00Z",
+                  "revokedAt": "2026-01-01T00:00:00Z",
+                  "hasAccessCredential": true,
+                  "awaitingExchange": true,
+                  "connectedBy": "00000000-0000-4000-8000-000000000000",
+                  "businessScope": {
+                    "type": "example",
+                    "id": "00000000-0000-4000-8000-000000000000"
+                  },
+                  "createdAt": "2026-01-01T00:00:00Z"
+                }
+              ],
+              "nextCursor": "example"
+            },
             "meta": {}
           }
         },
@@ -13306,7 +13333,11 @@
           "authorEmail": "example",
           "website": "example",
           "timingToken": "example",
-          "subscribeToReplies": true
+          "subscribeToReplies": true,
+          "challengeId": "example",
+          "challengeAnswer": "example",
+          "challengeToken": "example",
+          "turnstileToken": "example"
         }
       }
     },
@@ -17967,6 +17998,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "listCommerceStorefrontAccountAddresses"
@@ -18030,6 +18064,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "createCommerceStorefrontAccountAddress",
@@ -18086,6 +18123,9 @@
         },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "updateCommerceStorefrontAccountAddress",
@@ -18114,6 +18154,9 @@
         },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "deleteCommerceStorefrontAccountAddress"
@@ -18162,6 +18205,9 @@
         },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "setDefaultCommerceStorefrontAccountAddress"
@@ -18200,6 +18246,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "getCommerceStorefrontAccountAffiliate"
@@ -18253,6 +18302,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "enrolCommerceStorefrontAccountAffiliate"
@@ -18297,6 +18349,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "listCommerceStorefrontAccountAffiliateCommissions"
@@ -18339,6 +18394,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "listCommerceStorefrontAccountConversations"
@@ -18389,19 +18447,7 @@
           }
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "createCommerceStorefrontAccountConversation",
@@ -18472,6 +18518,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "getCommerceStorefrontAccountConversation"
@@ -18542,19 +18591,7 @@
           }
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "createCommerceStorefrontAccountConversationMessage",
@@ -18783,6 +18820,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "listCommerceStorefrontAccountOrders"
@@ -18875,6 +18915,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "getCommerceStorefrontAccountOrder"
@@ -18911,19 +18954,7 @@
           }
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "requestCommerceStorefrontAccountOtp",
@@ -19011,19 +19042,7 @@
           }
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "verifyCommerceStorefrontAccountOtp",
@@ -19075,6 +19094,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "listCommerceStorefrontAccountReviews"
@@ -19117,6 +19139,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "listCommerceStorefrontAccountWishlist"
@@ -19177,6 +19202,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "replaceCommerceStorefrontAccountWishlist",
@@ -19206,6 +19234,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "removeCommerceStorefrontAccountWishlistItem"
@@ -19286,19 +19317,7 @@
           }
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "quoteCommerceStorefrontCart",
@@ -19491,19 +19510,7 @@
           }
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "createCommerceStorefrontOrder",
@@ -19600,19 +19607,7 @@
           "$ref": "#/sharedResponses/NotFound"
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "trackCommerceStorefrontOrder"
@@ -19693,6 +19688,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "cancelCommerceStorefrontOrder",
@@ -19784,6 +19782,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "createCommerceStorefrontPaymentConfirmation",
@@ -19850,6 +19851,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         },
         "503": {
           "contentType": "application/json",
@@ -19970,6 +19974,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "createCommerceStorefrontReview",
@@ -20666,6 +20673,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "receiveCommercePaymentWebhook",
@@ -21091,6 +21101,95 @@
           }
         }
       }
+    },
+    "GET /api/v1/crm-follow-up/rules/eligible-staff": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "items": [
+                {
+                  "tenantUserId": "00000000-0000-4000-8000-000000000000",
+                  "displayName": "example"
+                }
+              ],
+              "nextCursor": "example"
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "503": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "listCrmFollowUpEligibleStaff"
+    },
+    "GET /api/v1/crm-follow-up/rules/pipeline-options": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "items": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000000",
+                  "code": "example",
+                  "name": "example"
+                }
+              ]
+            },
+            "meta": {}
+          }
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "503": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "listCrmFollowUpPipelineOptions"
     },
     "POST /api/v1/crm-follow-up/rules/simulate": {
       "responses": {
@@ -22020,6 +22119,269 @@
         "value": {
           "expectedVersion": 1,
           "outcome": "reached"
+        }
+      }
+    },
+    "GET /api/v1/crm-leads/contact-link-evidence": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "items": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000000",
+                  "leadId": "00000000-0000-4000-8000-000000000000",
+                  "channelAccountId": "00000000-0000-4000-8000-000000000000",
+                  "contactRef": "example",
+                  "method": "first_party_form",
+                  "provenanceRef": "example",
+                  "occurredAt": "2026-01-01T00:00:00Z",
+                  "recordedAt": "2026-01-01T00:00:00Z",
+                  "recordedBy": "00000000-0000-4000-8000-000000000000",
+                  "revokedAt": "2026-01-01T00:00:00Z",
+                  "revokedBy": "00000000-0000-4000-8000-000000000000",
+                  "revokeReason": "wrong_person",
+                  "erasedAt": "2026-01-01T00:00:00Z"
+                }
+              ],
+              "nextCursor": "example"
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "503": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "listCrmContactLinkEvidence"
+    },
+    "POST /api/v1/crm-leads/contact-link-evidence": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "00000000-0000-4000-8000-000000000000",
+              "method": "first_party_form",
+              "duplicate": true
+            },
+            "meta": {}
+          }
+        },
+        "201": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "00000000-0000-4000-8000-000000000000",
+              "method": "first_party_form",
+              "duplicate": true
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "404": {
+          "$ref": "#/sharedResponses/NotFound"
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "503": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "recordCrmContactLink",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "leadId": "00000000-0000-4000-8000-000000000000",
+          "channelAccountId": "00000000-0000-4000-8000-000000000000",
+          "contactRef": "example",
+          "method": "first_party_form",
+          "provenanceRef": "example",
+          "occurredAt": "2026-01-01T00:00:00Z"
+        }
+      }
+    },
+    "GET /api/v1/crm-leads/contact-link-evidence/{id}": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "00000000-0000-4000-8000-000000000000",
+              "leadId": "00000000-0000-4000-8000-000000000000",
+              "channelAccountId": "00000000-0000-4000-8000-000000000000",
+              "contactRef": "example",
+              "method": "first_party_form",
+              "provenanceRef": "example",
+              "occurredAt": "2026-01-01T00:00:00Z",
+              "recordedAt": "2026-01-01T00:00:00Z",
+              "recordedBy": "00000000-0000-4000-8000-000000000000",
+              "revokedAt": "2026-01-01T00:00:00Z",
+              "revokedBy": "00000000-0000-4000-8000-000000000000",
+              "revokeReason": "wrong_person",
+              "erasedAt": "2026-01-01T00:00:00Z"
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "404": {
+          "$ref": "#/sharedResponses/NotFound"
+        },
+        "503": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "getCrmContactLinkEvidence"
+    },
+    "POST /api/v1/crm-leads/contact-link-evidence/{id}/revoke": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "id": "00000000-0000-4000-8000-000000000000",
+              "revoked": true
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "404": {
+          "$ref": "#/sharedResponses/NotFound"
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "503": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "revokeCrmContactLink",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "reason": "wrong_person"
         }
       }
     },
@@ -25476,6 +25838,103 @@
       },
       "operationId": "emailListSenders"
     },
+    "POST /api/v1/email/senders/{accountId}/test-send": {
+      "responses": {
+        "202": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "messageId": "00000000-0000-4000-8000-000000000000",
+              "status": "queued",
+              "senderAccountId": "00000000-0000-4000-8000-000000000000",
+              "recipientMasked": "example",
+              "recipientSource": "own_login"
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "422": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "429": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "emailTestSendSender",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "recipient": "user@example.test",
+          "confirm": true
+        }
+      }
+    },
     "GET /api/v1/email/suppressions": {
       "responses": {
         "200": {
@@ -25759,6 +26218,171 @@
         }
       },
       "operationId": "emailRestoreTemplate"
+    },
+    "GET /api/v1/email/test-recipients": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "entries": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000000",
+                  "recipientMasked": "example",
+                  "createdAt": "2026-01-01T00:00:00Z",
+                  "createdBy": "00000000-0000-4000-8000-000000000000"
+                }
+              ],
+              "limit": 1
+            },
+            "meta": {}
+          }
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        }
+      },
+      "operationId": "emailListTestRecipients"
+    },
+    "POST /api/v1/email/test-recipients": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "alreadyListed": true
+            },
+            "meta": {}
+          }
+        },
+        "201": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "alreadyListed": false,
+              "entry": {
+                "id": "00000000-0000-4000-8000-000000000000",
+                "recipientMasked": "example",
+                "createdAt": "2026-01-01T00:00:00Z",
+                "createdBy": "00000000-0000-4000-8000-000000000000"
+              }
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "413": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "emailAddTestRecipient",
+      "request": {
+        "contentType": "application/json",
+        "source": "generated",
+        "value": {
+          "recipient": "user@example.test"
+        }
+      }
+    },
+    "DELETE /api/v1/email/test-recipients/{id}": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "removed": true,
+              "id": "00000000-0000-4000-8000-000000000000"
+            },
+            "meta": {}
+          }
+        },
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "404": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "409": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "emailRemoveTestRecipient"
     },
     "GET /api/v1/email/webhook-callbacks": {
       "responses": {
@@ -26415,6 +27039,17 @@
               "service": "example",
               "runtime": "example",
               "moduleCount": 1,
+              "processes": {
+                "reportedBy": 1,
+                "configured": 1,
+                "up": 1,
+                "workers": [
+                  {
+                    "workerId": 1,
+                    "state": "starting"
+                  }
+                ]
+              },
               "generatedAt": "2026-01-01T00:00:00Z"
             }
           }
@@ -34107,14 +34742,8 @@
           "value": {
             "success": false,
             "error": {
-              "code": "VALIDATION_ERROR",
-              "message": "A valid email address is required.",
-              "details": [
-                {
-                  "field": "email",
-                  "message": "email is not an address."
-                }
-              ]
+              "code": "TURNSTILE_REQUIRED",
+              "message": "A challenge response is required."
             },
             "meta": {
               "correlationId": "example-correlation-err"
@@ -34140,7 +34769,11 @@
         "source": "generated",
         "value": {
           "email": "example",
-          "locale": "en"
+          "locale": "en",
+          "challengeId": "example",
+          "challengeAnswer": "example",
+          "challengeToken": "example",
+          "turnstileToken": "example"
         }
       }
     },
@@ -39425,6 +40058,93 @@
         }
       },
       "operationId": "cancelPushMessage"
+    },
+    "GET /api/v1/push/progress": {
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": true,
+            "data": {
+              "v": 1,
+              "topic": "push.delivery.progress",
+              "resourceId": "push",
+              "cursor": "example",
+              "at": "2026-01-01T00:00:00Z",
+              "counts": {
+                "queued": 1,
+                "retry_wait": 1,
+                "sending": 1,
+                "sent": 1,
+                "failed": 1,
+                "cancelled": 1
+              },
+              "countWindowDays": 7,
+              "countCap": 1,
+              "recent": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000000",
+                  "status": "queued",
+                  "updatedAt": "2026-01-01T00:00:00Z"
+                }
+              ]
+            },
+            "meta": {}
+          }
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        }
+      },
+      "operationId": "getPushDeliveryProgress"
+    },
+    "GET /api/v1/push/progress/stream": {
+      "responses": {
+        "400": {
+          "$ref": "#/sharedResponses/BadRequest"
+        },
+        "401": {
+          "$ref": "#/sharedResponses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/sharedResponses/Forbidden"
+        },
+        "429": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        },
+        "503": {
+          "contentType": "application/json",
+          "source": "generated",
+          "value": {
+            "success": false,
+            "error": {
+              "code": "example",
+              "message": "example"
+            },
+            "meta": {
+              "correlationId": "example",
+              "requestId": "example"
+            }
+          }
+        }
+      },
+      "operationId": "streamPushDeliveryProgress"
     },
     "GET /api/v1/push/stream": {
       "responses": {
@@ -50395,6 +51115,11 @@
     },
     {
       "operation": "GET /api/v1/omnichannel-inbox/progress/stream",
+      "slot": "200",
+      "reason": "media type text/event-stream is not JSON"
+    },
+    {
+      "operation": "GET /api/v1/push/progress/stream",
       "slot": "200",
       "reason": "media type text/event-stream is not JSON"
     },

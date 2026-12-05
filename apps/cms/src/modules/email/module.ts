@@ -17,6 +17,14 @@ export const emailModule = defineModule({
   name: "Email",
   version: "0.6.0",
   status: "active",
+  // Issue #1627: the test-send recipient allowlist manager on
+  // /admin/email-senders ships its own screen script. Measured on CI as the APP
+  // delta against main (425,578 B vs 424,184 B); the central budget is unchanged.
+  clientAssetAllowance: {
+    appBytes: 1_394,
+    reason:
+      "Test-send recipient allowlist manager on the email senders screen (#1627)."
+  },
   description:
     "Reusable, provider-neutral email service (ported from awcms-mini epic #492): message/recipient/attachment DTOs, an `EmailProvider` port, Mailketing configuration, the tenant-scoped schema/RLS/delivery queue (`sql/014`), the real Mailketing adapter plus a safe `log` provider, the claim/send/finalize dispatcher (`bun run email:dispatch`, dispatch-time suppression re-check), template management (CRUD + soft-delete/restore, per-category variable allowlists, i18n locale variants, admin preview) at `/api/v1/email/templates`, bulk announcement/notification workflows (`/api/v1/email/announcements`, tenant/role/explicit-user targeting, two-tier ABAC, idempotent), and admin observability/ops (`/api/v1/email/messages` queue diagnostics + cancel, `/api/v1/email/suppressions` manual suppression CRUD). Generic infrastructure — analogous to `sync_storage`'s object-storage port — for password reset, system announcements, and workflow notifications; not a domain-specific 'send a receipt' feature.",
   dependencies: ["tenant_admin", "profile_identity", "identity_access"],
@@ -89,6 +97,22 @@ export const emailModule = defineModule({
       path: "/admin/email-senders",
       order: 34,
       requiredPermission: "email.senders.read"
+    },
+    // Issue #1162. The outbound queue with cancel, and the Mailketing callback
+    // addresses with the provider-event quarantine. Each opens a page that
+    // exists and is gated by the key its endpoints enforce; 35 and 36 follow 34
+    // so the sidebar keeps a stable order within the email group.
+    {
+      labelKey: "admin.layout.nav_email_queue",
+      path: "/admin/email-queue",
+      order: 35,
+      requiredPermission: "email.message.read"
+    },
+    {
+      labelKey: "admin.layout.nav_email_webhooks",
+      path: "/admin/email-webhooks",
+      order: 36,
+      requiredPermission: "email.webhook.read"
     }
   ],
   /**
@@ -181,6 +205,22 @@ export const emailModule = defineModule({
       description:
         "Send email as a tenant-owned Mailketing sender identity (explicit sender or business scope on an announcement)"
     },
+    // Issue #1521 (`sql/468`). Enforced by POST
+    // /email/senders/{accountId}/test-send, added in the same change.
+    {
+      activityCode: "senders",
+      action: "test",
+      description:
+        "Send one fixed test email through a ready tenant-owned Mailketing sender identity to the caller's own login address or an allow-listed test recipient (high-risk, confirmed, rate-limited, audited at warning)"
+    },
+    // Issue #1627 (`sql/490`). Enforced by GET/POST /email/test-recipients and
+    // DELETE /email/test-recipients/{id}, added in the same change.
+    {
+      activityCode: "test_recipients",
+      action: "manage",
+      description:
+        "Read, add to and remove from this tenant's list of addresses a test email may be sent to (high-risk, audited at warning with the masked address only)"
+    },
     {
       activityCode: "sender_policy",
       action: "configure",
@@ -217,6 +257,17 @@ export const emailModule = defineModule({
       "awcms.email.message.failed",
       "awcms.email.message.suppressed",
       "awcms.email.message.cancelled"
+    ]
+  },
+  environment: {
+    rules: [
+      // Advisory SPF/DKIM/DMARC evidence of tenant senders (Issue #1479);
+      // moved from the central RULES by Issue #1466. Read by
+      // domain/email-sender-dns.ts. The sender-verify job's own login
+      // (EMAIL_SENDERS_VERIFY_DATABASE_URL) stays central: it is a
+      // dedicated-role login.
+      { name: "EMAIL_SENDER_DNS_EVIDENCE_ENABLED", type: "bool" },
+      { name: "EMAIL_SENDER_DKIM_SELECTORS", type: "string" }
     ]
   },
   jobs: [
@@ -397,6 +448,19 @@ export const emailModule = defineModule({
         "The tenant's default email sender per business scope. Holds no recipient and no address of a person; the only person referenced is the operator who last changed it."
     },
     {
+      // Issues #1521 and #1627 (`sql/468`, `sql/490`). The test-send allowlist:
+      // a hash and a masked form of an address, plus who entered it. No address
+      // is stored.
+      key: "email.email_test_recipients",
+      tableName: "awcms_email_test_recipients",
+      ownerModuleKey: "email",
+      subjectColumns: [{ column: "created_by", references: "tenant_user" }],
+      exportable: false,
+      erasure: "severed_with_subject_row",
+      rationale:
+        "Addresses a test email may be sent to, per tenant, and who entered each. The row is a HASH and a masked display form of an address, never the address; the only person reached by account is the operator who entered it. The request role holds SELECT, INSERT and DELETE and no UPDATE (sql/468, sql/490): the management routes add and hard-delete a row, each audited with the masked address only; a row is never edited."
+    },
+    {
       // Issue #1161 (`sql/379`). Keyed by a recipient HASH bound to our own
       // message, never by account, so no per-tenant subject id reaches it; the
       // only person-shaped column is the reviewer stamp.
@@ -409,6 +473,20 @@ export const emailModule = defineModule({
       rationale:
         "Provider-reported, unauthenticated Mailketing delivery events (bounce, open, click, unsubscribe, delivered) quarantined for operator review. The recipient appears only as a lookup hash and a masked display form, a click only as a link host and hash; no address, URL, bounce text or provider payload is stored. The only person reached by account is the operator who reviewed a row; the rows themselves are bounded by this module's retention (90 days, a pending one 365).",
       redactedColumns: ["recipient_hash", "link_hash", "dedupe_key"]
+    },
+    {
+      // Issue #1479 (`sql/461`). Closed codes about a DOMAIN's DNS records and
+      // the date of the check; it names no person and no address (only the
+      // sender's domain), and is overwritten by each check.
+      key: "email.email_sender_dns_evidence",
+      tableName: "awcms_email_sender_dns_evidence",
+      ownerModuleKey: "email",
+      unreachableBySubject: true,
+      subjectColumns: [],
+      exportable: false,
+      erasure: "retain_under_obligation",
+      rationale:
+        "Advisory SPF, DKIM and DMARC evidence of a tenant sender's domain: closed codes and the check date, one row per sender identity, overwritten by each check. No column names a person or stores an address or a record text; it hangs off the sender account, which answers for itself."
     },
     {
       key: "email.email_delivery_attempts",

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](alur-kerja-pengembangan.md)
 
-<!-- i18n-source-hash: sha256:c929abeece2ea9b9002b5b965228662e9d4d2a7074081d73b4db81ad25753641 -->
+<!-- i18n-source-hash: sha256:1764ae9dad4318be58886dbcaf217672be33191571210c2f43a6d8c23de992d7 -->
 
 # Alur kerja pengembangan
 
@@ -147,7 +147,7 @@ Job tunggalnya, `keamanan / sast-rahasia-dependensi`, berjalan di runner GitHub-
 
 1. **gitleaks** (versi dipin, checksum diverifikasi, `--redact`) hanya atas rentang commit: `base..head` untuk PR, rentang yang di-push untuk push, dikurangi setiap commit yang terjangkau dari `main` `ahliweb/awcms` (keputusan pemilik 2026-11-29). Sinkron subtree membawa ratusan commit upstream, termasuk fixture token uji, ke rentang itu; langkah ini mengambil grafik commit upstream langsung dari GitHub (commit saja, tanpa tree atau blob) lalu mengecualikannya, alih-alih memercayai `ops/awcms-subtree.json` di head PR, sehingga PR tidak bisa menyembunyikan commit miliknya sendiri. Commit omes-web sendiri, termasuk merge commit sinkron dan resolusi konfliknya, tetap dipindai, dan fetch upstream yang gagal menggagalkan langkah ini. Seluruh riwayat dipindai sekali, di luar workflow, saat adopsi; hasilnya sengaja tidak ditulis di mana pun di repo publik ini.
 2. **OpenGrep** SAST (`v2.1.0`, binary dipin dengan SHA256) lewat `tools/ci/sast/opengrep-scan.ts`, dengan salinan `opengrep/opengrep-rules` (212 aturan: semua `.yaml`/`.yml` aturan di `javascript/` dan `typescript/` (203) serta `yaml/github-actions/` (9), tanpa fixture `*.test.yaml`, plus `LICENSE`-nya, tercatat di `tools/ci/sast/rules/SUMBER.md`) dan aturan milik repo di `tools/ci/sast/rules/lokal/`. Aturan Semgrep Registry tidak dipakai. Kode keluar `1` hanya untuk temuan `ERROR` yang fingerprint-nya tidak ada di `tools/ci/sast/baseline.json`; `WARNING` dan `INFO` hanya dilaporkan; `2` adalah kegagalan alat dan gagal tertutup. Dikecualikan dari pemindaian, selain bawaan skrip (keluaran dependensi, build, graf, dan laporan): `apps/cms/data` (dataset tersalin) dan katalog i18n hasil generate.
-3. **Audit dependensi** tidak diulang: `bun audit --audit-level=low` berjalan di `ci.yml` ("Dependency audit"). Job memasang Bun (`1.4.4`, sama dengan `packageManager`) hanya untuk menjalankan pemindai.
+3. **Audit dependensi** tidak diulang: `bun audit --audit-level=low` berjalan di `ci.yml` ("Dependency audit"). Job memasang Bun (`1.4.5`, sama dengan `packageManager`) hanya untuk menjalankan pemindai.
 
 **Baseline hanya boleh menyusut.** Ia dibuat sekali saat adopsi dari temuan sebuah run GitHub-hosted (tiap entri berisi aturan, path, dan fingerprint baris temuan, sehingga tahan pergeseran baris) dan setiap entri punya alasan. Skrip tidak pernah menambah entri; menambah entri adalah edit tangan yang ditinjau dan beralasan, dan `bun tools/ci/sast/opengrep-scan.ts baseline --rapikan` membuang entri yang sudah tidak cocok. Baseline adalah daftar untuk triase, bukan persetujuan: temuan di dalamnya tidak dinilai aman.
 

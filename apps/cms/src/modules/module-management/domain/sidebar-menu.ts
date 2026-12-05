@@ -284,14 +284,12 @@ export const SIDEBAR_LABELS: Readonly<Record<string, string>> = {
   "admin.layout.nav_tenant_domains": "Tenant domains",
   "admin.layout.nav_modules": "Modules",
   "admin.layout.nav_sidebar_menu": "Sidebar menu",
-  "admin.layout.nav_form_drafts": "Form drafts",
-  "admin.layout.nav_site_search": "Site search",
-  "admin.layout.nav_newsletter": "Newsletter",
-  "admin.layout.nav_site_profile": "Site profile",
   "admin.layout.nav_theming": "Theming",
   "admin.layout.nav_email_templates": "Email templates",
   "admin.layout.nav_email_suppression": "Email suppression",
   "admin.layout.nav_email_senders": "Email senders",
+  "admin.layout.nav_email_queue": "Email queue",
+  "admin.layout.nav_email_webhooks": "Email webhooks",
   "admin.layout.nav_audit_trail": "Audit trail",
   "admin.layout.nav_comments": "Moderation queue",
   "admin.layout.nav_visitor_analytics": "Visitor analytics",
@@ -314,12 +312,15 @@ export const SIDEBAR_LABELS: Readonly<Record<string, string>> = {
   "admin.layout.nav_whatsapp": "WhatsApp delivery",
   "admin.layout.nav_telegram": "Telegram delivery",
   "admin.layout.nav_channel_accounts": "Channel accounts",
+  "admin.layout.nav_channel_account_claims": "Account claims",
   "admin.layout.nav_omnichannel_inbox": "Omnichannel inbox",
   "admin.layout.nav_omnichannel_inbox_settings": "Inbox settings",
   "admin.layout.nav_website_engagement": "Website engagement",
   "admin.layout.nav_website_engagement_sources": "Website sources",
   "admin.layout.nav_crm_leads": "Lead pipeline",
   "admin.layout.nav_crm_leads_settings": "Pipeline settings",
+  "admin.layout.nav_crm_leads_new": "New lead",
+  "admin.layout.nav_crm_leads_deleted": "Deleted leads",
   "admin.layout.nav_crm_follow_up": "Follow-up",
   "admin.layout.nav_crm_follow_up_rules": "Follow-up rules",
   "admin.layout.nav_sync": "Sync & storage",
@@ -425,13 +426,12 @@ export const DEFAULT_SIDEBAR_ICONS: Readonly<Record<string, string>> = {
   "admin.layout.nav_tenant_domains": "globe",
   "admin.layout.nav_modules": "puzzle",
   "admin.layout.nav_sidebar_menu": "layers",
-  "admin.layout.nav_form_drafts": "file",
-  "admin.layout.nav_site_search": "search",
-  "admin.layout.nav_site_profile": "gear",
   "admin.layout.nav_theming": "palette",
   "admin.layout.nav_email_templates": "mail",
   "admin.layout.nav_email_suppression": "flag",
   "admin.layout.nav_email_senders": "mail",
+  "admin.layout.nav_email_queue": "mail",
+  "admin.layout.nav_email_webhooks": "link",
   "admin.layout.nav_audit_trail": "clock",
   "admin.layout.nav_seo": "link",
   // Content.
@@ -446,17 +446,19 @@ export const DEFAULT_SIDEBAR_ICONS: Readonly<Record<string, string>> = {
   "admin.layout.nav_media": "image",
   // Engagement.
   "admin.layout.nav_comments": "chat",
-  "admin.layout.nav_newsletter": "mail",
   "admin.layout.nav_push_notifications": "bell",
   "admin.layout.nav_whatsapp": "chat",
   "admin.layout.nav_telegram": "chat",
   "admin.layout.nav_channel_accounts": "chat",
+  "admin.layout.nav_channel_account_claims": "shield",
   "admin.layout.nav_omnichannel_inbox": "chat",
   "admin.layout.nav_omnichannel_inbox_settings": "gear",
   "admin.layout.nav_website_engagement": "globe",
   "admin.layout.nav_website_engagement_sources": "gear",
   "admin.layout.nav_crm_leads": "users",
   "admin.layout.nav_crm_leads_settings": "gear",
+  "admin.layout.nav_crm_leads_new": "users",
+  "admin.layout.nav_crm_leads_deleted": "doc",
   "admin.layout.nav_crm_follow_up": "chat",
   "admin.layout.nav_crm_follow_up_rules": "gear",
   // Operations.
@@ -500,7 +502,7 @@ export const DEFAULT_SIDEBAR_ICONS: Readonly<Record<string, string>> = {
   "admin.layout.nav_commerce_inbox": "chat",
   "admin.layout.nav_commerce_campaigns": "send",
   "admin.layout.nav_commerce_reports": "chart",
-  "admin.layout.nav_commerce_pos": "cart",
+  "admin.layout.nav_commerce_pos": "dashboard",
   "admin.layout.nav_inventory": "layers",
   "admin.layout.nav_tax": "doc",
   "admin.layout.nav_procurement": "layers",
@@ -536,8 +538,13 @@ export const DEFAULT_SIDEBAR_ICONS: Readonly<Record<string, string>> = {
 export const CORE_GROUP_LABEL = "General";
 
 /** Resolve a label key, falling back to the key itself so a gap is visible rather than blank. */
-export function resolveSidebarLabel(labelKey: string): string {
-  return SIDEBAR_LABELS[labelKey] ?? labelKey;
+export function resolveSidebarLabel(
+  labelKey: string,
+  declaredLabel?: string
+): string {
+  // The central table wins when it has the key (Issue #1462): a descriptor can
+  // ADD a label for a key nobody else owns, never rewrite one that is owned.
+  return SIDEBAR_LABELS[labelKey] ?? declaredLabel ?? labelKey;
 }
 
 /**
@@ -561,6 +568,8 @@ export type SidebarDefaultEntry = {
   /** Top-level section this entry lands under. */
   typeKey: string;
   labelKey: string;
+  /** See `ModuleNavigationEntry.label` — the descriptor-declared English text, if any. */
+  label?: string;
   icon?: string;
   order: number;
   /** Exact permission key required to see the link, if any. */
@@ -650,6 +659,7 @@ export function buildDefaultSidebarModel(
           nav.group ??
           DEFAULT_FALLBACK_TYPE,
         labelKey: nav.labelKey,
+        ...(nav.label !== undefined ? { label: nav.label } : {}),
         // ADR-0120 — the descriptor's own `icon` WINS; the table is the
         // default. That ordering is what makes the contract field live rather
         // than ceremonial: a module that wants its own glyph sets one and it
@@ -759,7 +769,7 @@ export function composeSidebarSections(
               : (sorted[0]?.moduleName ?? null),
           entries: sorted.map((entry) => ({
             path: entry.path,
-            label: resolveSidebarLabel(entry.labelKey),
+            label: resolveSidebarLabel(entry.labelKey, entry.label),
             icon: entry.icon,
             isCurrent: entry.path === options.currentPath,
             badgeCount: entry.badgeCount

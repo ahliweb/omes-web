@@ -8,13 +8,13 @@
 | Aspect                              | Value |
 | ----------------------------------- | ----- |
 | Registered modules                  | 41    |
-| Migrations                          | 327   |
-| `awcms_*` tables                    | 316   |
-| Tables with `FORCE` RLS             | 297   |
-| RLS-free tables (global, by design) | 19    |
-| Test files                          | 974   |
-| Route files                         | 808   |
-| ADR                                 | 346   |
+| Migrations                          | 359   |
+| `awcms_*` tables                    | 324   |
+| Tables with `FORCE` RLS             | 303   |
+| RLS-free tables (global, by design) | 21    |
+| Test files                          | 1067  |
+| Route files                         | 827   |
+| ADR                                 | 358   |
 
 ### Modules
 
@@ -358,41 +358,73 @@
 | 290 | `sql/416_awcms_channel_accounts_claim_on_verify.sql`                        |
 | 291 | `sql/418_awcms_realtime_wake_hint_notify.sql`                               |
 | 292 | `sql/420_awcms_catalog_boundary_audit_role.sql`                             |
-| 293 | `sql/901_awcms_commerce_schema.sql`                                         |
-| 294 | `sql/902_awcms_commerce_permissions.sql`                                    |
-| 295 | `sql/903_awcms_commerce_worker_lifecycle_purge_grants.sql`                  |
-| 296 | `sql/904_awcms_commerce_product_columns.sql`                                |
-| 297 | `sql/905_awcms_commerce_product_images_variants.sql`                        |
-| 298 | `sql/906_awcms_commerce_restore_permissions.sql`                            |
-| 299 | `sql/907_awcms_commerce_list_filter_indexes.sql`                            |
-| 300 | `sql/908_awcms_commerce_relations_worker_lifecycle_purge_grants.sql`        |
-| 301 | `sql/909_awcms_commerce_marketing_schema.sql`                               |
-| 302 | `sql/910_awcms_commerce_store_settings.sql`                                 |
-| 303 | `sql/911_awcms_commerce_marketing_permissions.sql`                          |
-| 304 | `sql/912_awcms_commerce_marketing_worker_lifecycle_purge_grants.sql`        |
-| 305 | `sql/913_awcms_commerce_customers_orders_schema.sql`                        |
-| 306 | `sql/914_awcms_commerce_customers_orders_permissions.sql`                   |
-| 307 | `sql/915_awcms_commerce_customers_orders_worker_lifecycle_purge_grants.sql` |
-| 308 | `sql/916_awcms_commerce_orders_expire_worker_write_grants.sql`              |
-| 309 | `sql/917_awcms_commerce_customer_accounts_schema.sql`                       |
-| 310 | `sql/918_awcms_commerce_customer_auth_worker_lifecycle_purge_grants.sql`    |
-| 311 | `sql/919_awcms_commerce_customer_otp_email_template.sql`                    |
-| 312 | `sql/920_awcms_commerce_customer_addresses_default_index.sql`               |
-| 313 | `sql/921_awcms_commerce_affiliates_schema.sql`                              |
-| 314 | `sql/922_awcms_commerce_affiliates_permissions.sql`                         |
-| 315 | `sql/923_awcms_commerce_affiliates_worker_lifecycle_purge_grants.sql`       |
-| 316 | `sql/924_awcms_commerce_shipping_rates_schema.sql`                          |
-| 317 | `sql/925_awcms_commerce_whatsapp_outbox_otp_channel.sql`                    |
-| 318 | `sql/926_awcms_commerce_payment_gateway_schema.sql`                         |
-| 319 | `sql/927_awcms_commerce_conversations_schema.sql`                           |
-| 320 | `sql/928_awcms_commerce_conversations_permissions.sql`                      |
-| 321 | `sql/929_awcms_commerce_campaigns_schema.sql`                               |
-| 322 | `sql/930_awcms_commerce_campaigns_permissions.sql`                          |
-| 323 | `sql/931_awcms_commerce_pos_schema.sql`                                     |
-| 324 | `sql/932_awcms_commerce_pos_permissions.sql`                                |
-| 325 | `sql/933_awcms_commerce_reporting_projections_schema.sql`                   |
-| 326 | `sql/934_awcms_commerce_payment_events_amount_mismatch.sql`                 |
-| 327 | `sql/935_awcms_commerce_lifecycle_surrogate_ids.sql`                        |
+| 293 | `sql/426_awcms_social_dispatch_credential_report_function.sql`              |
+| 294 | `sql/427_awcms_social_dispatch_secret_view_and_value_bounds.sql`            |
+| 295 | `sql/428_awcms_social_dispatch_session_timeouts.sql`                        |
+| 296 | `sql/430_awcms_crm_leads_deleted_list_index.sql`                            |
+| 297 | `sql/432_awcms_abac_policy_version_counter.sql`                             |
+| 298 | `sql/436_awcms_telegram_dispatch_health_report_function.sql`                |
+| 299 | `sql/437_awcms_telegram_dispatch_session_timeouts.sql`                      |
+| 300 | `sql/442_awcms_principal_recovery_codes_factor_independent.sql`             |
+| 301 | `sql/443_awcms_session_step_up_method.sql`                                  |
+| 302 | `sql/446_awcms_session_handoff_step_up_freshness.sql`                       |
+| 303 | `sql/460_awcms_email_senders_verify_role.sql`                               |
+| 304 | `sql/461_awcms_email_sender_dns_evidence.sql`                               |
+| 305 | `sql/464_awcms_contact_link_evidence_schema.sql`                            |
+| 306 | `sql/465_awcms_contact_link_evidence_permissions.sql`                       |
+| 307 | `sql/466_awcms_crm_follow_up_retention.sql`                                 |
+| 308 | `sql/468_awcms_email_test_send.sql`                                         |
+| 309 | `sql/470_awcms_public_form_challenge_burns.sql`                             |
+| 310 | `sql/472_awcms_principal_passkeys.sql`                                      |
+| 311 | `sql/474_awcms_inbox_sla_daily_summaries.sql`                               |
+| 312 | `sql/478_awcms_channel_connection_external_subject.sql`                     |
+| 313 | `sql/479_awcms_social_token_role.sql`                                       |
+| 314 | `sql/482_awcms_social_token_exchange_writes.sql`                            |
+| 315 | `sql/484_awcms_session_last_seen_at.sql`                                    |
+| 316 | `sql/485_awcms_end_own_sessions_everywhere.sql`                             |
+| 317 | `sql/486_awcms_session_reauth_failure_budget.sql`                           |
+| 318 | `sql/490_awcms_email_test_recipients_manage.sql`                            |
+| 319 | `sql/495_awcms_push_delivery_progress_stream.sql`                           |
+| 320 | `sql/500_awcms_omes_enrollments_signature_scheme.sql`                       |
+| 321 | `sql/540_awcms_tenant_scoped_fk_parent_keys.sql`                            |
+| 322 | `sql/541_awcms_tenant_scoped_fk_composite_keys.sql`                         |
+| 323 | `sql/542_awcms_tenant_scoped_fk_composite_validate.sql`                     |
+| 324 | `sql/901_awcms_commerce_schema.sql`                                         |
+| 325 | `sql/902_awcms_commerce_permissions.sql`                                    |
+| 326 | `sql/903_awcms_commerce_worker_lifecycle_purge_grants.sql`                  |
+| 327 | `sql/904_awcms_commerce_product_columns.sql`                                |
+| 328 | `sql/905_awcms_commerce_product_images_variants.sql`                        |
+| 329 | `sql/906_awcms_commerce_restore_permissions.sql`                            |
+| 330 | `sql/907_awcms_commerce_list_filter_indexes.sql`                            |
+| 331 | `sql/908_awcms_commerce_relations_worker_lifecycle_purge_grants.sql`        |
+| 332 | `sql/909_awcms_commerce_marketing_schema.sql`                               |
+| 333 | `sql/910_awcms_commerce_store_settings.sql`                                 |
+| 334 | `sql/911_awcms_commerce_marketing_permissions.sql`                          |
+| 335 | `sql/912_awcms_commerce_marketing_worker_lifecycle_purge_grants.sql`        |
+| 336 | `sql/913_awcms_commerce_customers_orders_schema.sql`                        |
+| 337 | `sql/914_awcms_commerce_customers_orders_permissions.sql`                   |
+| 338 | `sql/915_awcms_commerce_customers_orders_worker_lifecycle_purge_grants.sql` |
+| 339 | `sql/916_awcms_commerce_orders_expire_worker_write_grants.sql`              |
+| 340 | `sql/917_awcms_commerce_customer_accounts_schema.sql`                       |
+| 341 | `sql/918_awcms_commerce_customer_auth_worker_lifecycle_purge_grants.sql`    |
+| 342 | `sql/919_awcms_commerce_customer_otp_email_template.sql`                    |
+| 343 | `sql/920_awcms_commerce_customer_addresses_default_index.sql`               |
+| 344 | `sql/921_awcms_commerce_affiliates_schema.sql`                              |
+| 345 | `sql/922_awcms_commerce_affiliates_permissions.sql`                         |
+| 346 | `sql/923_awcms_commerce_affiliates_worker_lifecycle_purge_grants.sql`       |
+| 347 | `sql/924_awcms_commerce_shipping_rates_schema.sql`                          |
+| 348 | `sql/925_awcms_commerce_whatsapp_outbox_otp_channel.sql`                    |
+| 349 | `sql/926_awcms_commerce_payment_gateway_schema.sql`                         |
+| 350 | `sql/927_awcms_commerce_conversations_schema.sql`                           |
+| 351 | `sql/928_awcms_commerce_conversations_permissions.sql`                      |
+| 352 | `sql/929_awcms_commerce_campaigns_schema.sql`                               |
+| 353 | `sql/930_awcms_commerce_campaigns_permissions.sql`                          |
+| 354 | `sql/931_awcms_commerce_pos_schema.sql`                                     |
+| 355 | `sql/932_awcms_commerce_pos_permissions.sql`                                |
+| 356 | `sql/933_awcms_commerce_reporting_projections_schema.sql`                   |
+| 357 | `sql/934_awcms_commerce_payment_events_amount_mismatch.sql`                 |
+| 358 | `sql/935_awcms_commerce_lifecycle_surrogate_ids.sql`                        |
+| 359 | `sql/936_awcms_commerce_campaign_email_worker_category.sql`                 |
 
 ### Tables & Row-Level Security
 
@@ -400,6 +432,7 @@
 | ---------------------------------------------- | ---------------------------------------------------------- | --- | ----- |
 | `awcms_abac_decision_logs`                     | `sql/005_awcms_abac_access_control_schema.sql`             | yes | yes   |
 | `awcms_abac_policies`                          | `sql/005_awcms_abac_access_control_schema.sql`             | yes | yes   |
+| `awcms_abac_policy_versions`                   | `sql/432_awcms_abac_policy_version_counter.sql`            | yes | yes   |
 | `awcms_access_assignments`                     | `sql/005_awcms_abac_access_control_schema.sql`             | yes | yes   |
 | `awcms_access_policies`                        | `sql/102_awcms_access_policies_schema.sql`                 | yes | yes   |
 | `awcms_access_policy_events`                   | `sql/102_awcms_access_policies_schema.sql`                 | yes | yes   |
@@ -493,6 +526,7 @@
 | `awcms_commerce_whatsapp_delivery_attempts`    | `sql/925_awcms_commerce_whatsapp_outbox_otp_channel.sql`   | yes | yes   |
 | `awcms_commerce_whatsapp_messages`             | `sql/925_awcms_commerce_whatsapp_outbox_otp_channel.sql`   | yes | yes   |
 | `awcms_commerce_wishlists`                     | `sql/913_awcms_commerce_customers_orders_schema.sql`       | yes | yes   |
+| `awcms_contact_link_evidence`                  | `sql/464_awcms_contact_link_evidence_schema.sql`           | yes | yes   |
 | `awcms_crm_follow_up_notifications`            | `sql/369_awcms_crm_follow_up_schema.sql`                   | yes | yes   |
 | `awcms_crm_follow_up_rule_revisions`           | `sql/369_awcms_crm_follow_up_schema.sql`                   | yes | yes   |
 | `awcms_crm_follow_up_rules`                    | `sql/369_awcms_crm_follow_up_schema.sql`                   | yes | yes   |
@@ -527,9 +561,11 @@
 | `awcms_email_delivery_attempts`                | `sql/014_awcms_email_schema.sql`                           | yes | yes   |
 | `awcms_email_messages`                         | `sql/014_awcms_email_schema.sql`                           | yes | yes   |
 | `awcms_email_provider_events`                  | `sql/379_awcms_email_provider_events_quarantine.sql`       | yes | yes   |
+| `awcms_email_sender_dns_evidence`              | `sql/461_awcms_email_sender_dns_evidence.sql`              | yes | yes   |
 | `awcms_email_sender_policies`                  | `sql/346_awcms_email_sender_routing.sql`                   | yes | yes   |
 | `awcms_email_suppression_list`                 | `sql/014_awcms_email_schema.sql`                           | yes | yes   |
 | `awcms_email_templates`                        | `sql/014_awcms_email_schema.sql`                           | yes | yes   |
+| `awcms_email_test_recipients`                  | `sql/468_awcms_email_test_send.sql`                        | yes | yes   |
 | `awcms_email_worker_categories`                | `sql/410_awcms_email_worker_categories_allow_list.sql`     | no  | no    |
 | `awcms_engagement_source_domains`              | `sql/325_awcms_website_engagement_schema.sql`              | yes | yes   |
 | `awcms_engagement_sources`                     | `sql/325_awcms_website_engagement_schema.sql`              | yes | yes   |
@@ -564,6 +600,7 @@
 | `awcms_inbox_conversation_tags`                | `sql/382_awcms_omnichannel_inbox_schema.sql`               | yes | yes   |
 | `awcms_inbox_conversations`                    | `sql/382_awcms_omnichannel_inbox_schema.sql`               | yes | yes   |
 | `awcms_inbox_sla_policies`                     | `sql/382_awcms_omnichannel_inbox_schema.sql`               | yes | yes   |
+| `awcms_inbox_sla_summaries`                    | `sql/474_awcms_inbox_sla_daily_summaries.sql`              | yes | yes   |
 | `awcms_inbox_tags`                             | `sql/382_awcms_omnichannel_inbox_schema.sql`               | yes | yes   |
 | `awcms_inventory_balances`                     | `sql/169_awcms_inventory_schema.sql`                       | yes | yes   |
 | `awcms_inventory_locations`                    | `sql/169_awcms_inventory_schema.sql`                       | yes | yes   |
@@ -606,12 +643,14 @@
 | `awcms_omes_worker_results`                    | `sql/159_awcms_omes_control_worker_ingestion.sql`          | yes | yes   |
 | `awcms_partner_managed_tenants`                | `sql/116_awcms_partners.sql`                               | yes | yes   |
 | `awcms_partners`                               | `sql/116_awcms_partners.sql`                               | yes | yes   |
+| `awcms_passkey_challenges`                     | `sql/472_awcms_principal_passkeys.sql`                     | yes | yes   |
 | `awcms_password_reset_tokens`                  | `sql/073_awcms_identity_password_reset_schema.sql`         | yes | yes   |
 | `awcms_permissions`                            | `sql/005_awcms_abac_access_control_schema.sql`             | no  | no    |
 | `awcms_plan_entitlements`                      | `sql/109_awcms_entitlement_schema.sql`                     | no  | no    |
 | `awcms_plans`                                  | `sql/109_awcms_entitlement_schema.sql`                     | no  | no    |
 | `awcms_principal_mfa_factors`                  | `sql/114_awcms_principal_mfa.sql`                          | no  | no    |
 | `awcms_principal_mfa_recovery_codes`           | `sql/114_awcms_principal_mfa.sql`                          | no  | no    |
+| `awcms_principal_passkeys`                     | `sql/472_awcms_principal_passkeys.sql`                     | no  | no    |
 | `awcms_principal_preferences`                  | `sql/128_awcms_principal_preferences.sql`                  | no  | no    |
 | `awcms_principals`                             | `sql/112_awcms_principals.sql`                             | no  | no    |
 | `awcms_procurement_document_events`            | `sql/174_awcms_procurement_schema.sql`                     | yes | yes   |
@@ -625,6 +664,7 @@
 | `awcms_profile_entity_links`                   | `sql/003_awcms_central_profile_schema.sql`                 | yes | yes   |
 | `awcms_profile_identifiers`                    | `sql/003_awcms_central_profile_schema.sql`                 | yes | yes   |
 | `awcms_profiles`                               | `sql/003_awcms_central_profile_schema.sql`                 | yes | yes   |
+| `awcms_public_form_challenge_burns`            | `sql/470_awcms_public_form_challenge_burns.sql`            | no  | no    |
 | `awcms_push_delivery_attempts`                 | `sql/093_awcms_push_delivery_schema.sql`                   | yes | yes   |
 | `awcms_push_messages`                          | `sql/093_awcms_push_delivery_schema.sql`                   | yes | yes   |
 | `awcms_push_subscriptions`                     | `sql/093_awcms_push_delivery_schema.sql`                   | yes | yes   |
@@ -719,17 +759,17 @@
 
 | Directory     | Test files |
 | ------------- | ---------- |
-| `(root)`      | 714        |
-| `e2e`         | 33         |
-| `integration` | 225        |
+| `(root)`      | 773        |
+| `e2e`         | 34         |
+| `integration` | 258        |
 | `unit`        | 2          |
 
 ### Routes
 
 | Surface         | Files |
 | --------------- | ----- |
-| `/api/v1/**`    | 662   |
-| `/admin/**`     | 115   |
+| `/api/v1/**`    | 673   |
+| `/admin/**`     | 123   |
 | publik / anonim | 31    |
 
 <!-- END GENERATED: repo-inventory -->

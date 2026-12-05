@@ -502,6 +502,8 @@ suite("website_engagement HTTP surface (Issue #1153)", () => {
     const first = await create({}, undefined, key);
 
     expect(first.status).toBe(201);
+    // The response that carries the token is never stored by a browser or cache.
+    expect(first.response.headers.get("cache-control")).toBe("no-store");
     expect(first.body.data.revealed).toBe(true);
     expect(first.body.data.token).toMatch(
       /^wes1\.[0-9a-f-]{36}\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/
@@ -543,6 +545,7 @@ suite("website_engagement HTTP surface (Issue #1153)", () => {
     const newSecret = rotated.body.data.token.split(".")[3] as string;
 
     expect(rotated.status).toBe(200);
+    expect(rotated.response.headers.get("cache-control")).toBe("no-store");
     expect(rotated.body.data.revealed).toBe(true);
     expect(newSecret).not.toBe(secret);
     expect(
@@ -861,6 +864,34 @@ suite("website_engagement HTTP surface (Issue #1153)", () => {
       "awcms.website_engagement.submission.received",
       "awcms.website_engagement.submission.withdrawn"
     ]);
+  });
+
+  test("a refused reveal is uniform and writes no audit row: an unknown id is the same not-found whoever asks (#1477)", async () => {
+    if (!handlerReady) return;
+
+    const unknown = "00000000-0000-4000-8000-0000000000aa";
+    const first = await call(revealSubmission, {
+      method: "POST",
+      path: `${BASE}/submissions/${unknown}/reveal`,
+      params: { id: unknown }
+    });
+    const second = await call(revealSubmission, {
+      method: "POST",
+      path: `${BASE}/submissions/${"00000000-0000-4000-8000-0000000000bb"}/reveal`,
+      params: { id: "00000000-0000-4000-8000-0000000000bb" }
+    });
+
+    expect(first.status).toBe(404);
+    expect(second.status).toBe(404);
+    expect(first.body.error?.code).toBe(second.body.error?.code);
+    expect(first.body.error?.message).toBe(second.body.error?.message);
+
+    const audit = (await admin()`
+      SELECT count(*)::int AS n FROM awcms_audit_events
+      WHERE action = 'website_engagement.submission.reveal'
+    `) as { n: number }[];
+
+    expect(audit[0]!.n).toBe(0);
   });
 
   test("L6: switching the challenge OFF needs an Idempotency-Key and writes a warning audit row naming old and new mode", async () => {

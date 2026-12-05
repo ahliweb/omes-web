@@ -63,6 +63,7 @@ describe("the screens gate on keys that really exist", () => {
     expect(literalGuard(detail, "WITHDRAW_GUARD")).toEqual(
       G.withdrawSubmissions
     );
+    expect(literalGuard(detail, "REVEAL_GUARD")).toEqual(G.revealSubmissions);
     expect(literalGuard(sources, "READ_GUARD")).toEqual(G.readSources);
     expect(literalGuard(sources, "MANAGE_GUARD")).toEqual(G.manageSources);
   });
@@ -102,6 +103,10 @@ describe("the screens gate on keys that really exist", () => {
         `${base}/submissions/[id]/withdraw.ts`,
         "WEBSITE_ENGAGEMENT_GUARDS.withdrawSubmissions"
       ],
+      [
+        `${base}/submissions/[id]/reveal.ts`,
+        "WEBSITE_ENGAGEMENT_GUARDS.revealSubmissions"
+      ],
       [`${base}/sources/index.ts`, "WEBSITE_ENGAGEMENT_GUARDS.readSources"],
       [
         `${base}/sources/[id]/revoke.ts`,
@@ -135,6 +140,11 @@ describe("the screens gate on keys that really exist", () => {
 
   test("a control is shown only when the chokepoint allows its permission", () => {
     expect(detail).toContain("withdrawGuard: WITHDRAW_GUARD");
+    expect(detail).toContain("revealGuard: REVEAL_GUARD");
+    expect(loaders).toContain("await can(input.revealGuard)");
+    // The reveal affordance also requires a received contact/lead.
+    expect(loaders).toContain('submission.kind !== "interaction"');
+    expect(detail).toContain("found.canReveal &&");
     expect(sources).toContain("manageGuard: MANAGE_GUARD");
     expect(list).toContain("readSourcesGuard: SOURCES_READ_GUARD");
     expect(loaders).toContain("await can(input.withdrawGuard)");
@@ -178,13 +188,23 @@ describe("the screens read through the routes' own functions and show no secret"
     );
   });
 
-  test("nothing decrypts, reveals or selects a token, a hash or a key", () => {
+  test("nothing decrypts or selects a token, a hash or a key; only the detail script may POST the reveal endpoint", () => {
     for (const source of [list, detail, sources, loaders]) {
       expect(source).not.toMatch(
-        /revealSubmission|decryptField|contact_encrypted|token_hash|tokenHash\b.*source|email_hash|phone_hash|KeyRing|\/reveal\b/
+        /revealSubmission|decryptField|contact_encrypted|token_hash|tokenHash\b.*source|email_hash|phone_hash|KeyRing/
       );
       expect(source).not.toMatch(/resolveWebsiteEngagementRings\(\)\.rings/);
     }
+
+    for (const source of [list, sources, loaders]) {
+      expect(source).not.toMatch(/\/reveal\b/);
+    }
+
+    // On the detail page the endpoint is named only INSIDE the script, never in
+    // the server-rendered markup.
+    expect(detail.slice(0, detail.indexOf("<script>"))).not.toMatch(
+      /\/reveal\b/
+    );
   });
 
   test("only masked projections reach the markup", () => {
@@ -220,14 +240,93 @@ describe("the actions", () => {
     expect(script).not.toContain("sessionStorage");
   });
 
-  test("revoke posts to the revoke endpoint after a confirmation and is the only source action", () => {
+  test("revoke posts to the revoke endpoint after a confirmation", () => {
     const script = sources.slice(sources.indexOf("<script>"));
 
-    expect(script).toContain("/sources/${id}/revoke");
+    expect(script).toContain("${BASE}/${id}/revoke");
     expect(script).toContain("confirmAction(");
-    // Create, edit, pause and rotate need a one-time token display: API-only.
-    expect(script).not.toMatch(/\/rotate|"PATCH"|"DELETE"|"PUT"/);
-    expect(sources).not.toMatch(/<form/);
+  });
+
+  test("create, edit, pause and rotate drive the existing endpoints, behind sources.manage (#1477)", () => {
+    const script = sources.slice(sources.indexOf("<script>"));
+    const base = "src/pages/api/v1/website-engagement/sources";
+
+    expect(script).toContain('"POST", BASE,');
+    expect(script).toContain('"PATCH",');
+    expect(script).toContain("${BASE}/${id}/rotate");
+    expect(script).toContain('"Idempotency-Key"');
+    // Pause and resume are a PATCH of `status` only (revoke stays its own endpoint).
+    expect(script).toContain("{\n      status\n    }");
+    expect(script).not.toContain('"DELETE"');
+
+    for (const route of [
+      `${base}/index.ts`,
+      `${base}/[id]/index.ts`,
+      `${base}/[id]/rotate.ts`
+    ]) {
+      expect(read(route)).toContain("manageSources");
+    }
+
+    // Every control is rendered only for a caller `can(manage)` allowed.
+    expect(sources).toContain("data.canManage &&");
+    expect(sources.indexOf("source-edit-btn")).toBeGreaterThan(
+      sources.indexOf("data.canManage")
+    );
+  });
+
+  test("the rotation takes a fresh key per click, and a rotate confirms that the old token dies at once", () => {
+    const script = sources.slice(sources.indexOf("<script>"));
+
+    expect(script).toMatch(
+      /\/rotate`,\s*undefined,\s*\{ "Idempotency-Key": newKey\(\) \}/
+    );
+    expect(sources).toContain(
+      "stops working immediately, with no grace period"
+    );
+  });
+
+  test("the token is rendered only by the client from the response, and never persisted", () => {
+    const script = sources.slice(sources.indexOf("<script>"));
+    const markup = sources.slice(0, sources.indexOf("<script>"));
+
+    // The server never has a token to render: the panel starts empty and hidden.
+    expect(markup).toMatch(
+      /id="website-engagement-token-value"[\s\S]{0,120}><\/code>/
+    );
+    expect(markup).toMatch(
+      /id="website-engagement-token-panel"[\s\S]{0,160}hidden/
+    );
+    expect(markup).not.toMatch(
+      /token\b.*\{(data|screen|source)\.\w*[tT]oken\b/
+    );
+    // The page and every response that carries a token are never cached.
+    expect(markup).toContain('"Cache-Control", "private, no-store"');
+
+    // Held only through the holder, cleared on dismissal, pagehide and bfcache restore.
+    expect(script).toContain("createTokenHolder(");
+    expect(script).toContain(
+      'addEventListener("pagehide", () => holder.clear())'
+    );
+    expect(script).toMatch(
+      /pageshow[\s\S]{0,120}persisted[\s\S]{0,60}holder\.clear\(\)/
+    );
+    expect(script).toMatch(
+      /website-engagement-token-close"[\s\S]{0,160}holder\.clear\(\)/
+    );
+    expect(script).toContain("holder.clear();\n    holdForNavigation();");
+
+    // No other place may keep it: not storage, a cookie, the URL, a log or an attribute.
+    expect(script).not.toMatch(
+      /localStorage|sessionStorage|indexedDB|document\.cookie|history\.(push|replace)State|location\.(hash|search|href)\s*=|console\.|setAttribute\(|dataset\.token|\.value\s*=\s*outcome/
+    );
+    // The token text goes to exactly one element's textContent.
+    expect(script.match(/\.textContent\s*=\s*text/g)?.length).toBe(1);
+  });
+
+  test("the form reads its inputs from the DOM only, and sends no tenant id", () => {
+    const script = sources.slice(sources.indexOf("<script>"));
+
+    expect(script).not.toMatch(/tenantId|tenant_id/);
   });
 
   test("scripts import a module, so Astro bundles them under the CSP", () => {
@@ -236,6 +335,70 @@ describe("the actions", () => {
 
       expect(script).toContain('from "../../../lib/ui/admin-form-client"');
     }
+  });
+});
+
+describe("the reveal (Issue #1477)", () => {
+  const script = detail.slice(detail.indexOf("<script>"));
+  const markup = detail.slice(0, detail.indexOf("<script>"));
+
+  test("it is an explicit, confirmed POST to the audited endpoint, one request per click", () => {
+    expect(script).toContain("/submissions/${encodeURIComponent(id)}/reveal");
+    expect(script).toContain('"POST"');
+    expect(script).toContain("confirmAction(");
+    expect(script).toContain('onAction("#website-engagement-reveal-button"');
+    // No Idempotency-Key: a replay would skip the audit row or keep PII.
+    const revealPart = script.slice(script.indexOf("The REVEAL."));
+    expect(revealPart.slice(0, revealPart.indexOf("onSubmit("))).not.toContain(
+      "Idempotency-Key"
+    );
+  });
+
+  test("the value reaches the page as TEXT only and is never stored", () => {
+    expect(script).toContain("detail.textContent = value");
+    expect(script).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML/);
+    expect(script).not.toContain("localStorage");
+    expect(script).not.toContain("sessionStorage");
+    expect(script).not.toContain("setAttribute(");
+  });
+
+  test("the panel is emptied on Hide, after a timeout and on pagehide", () => {
+    expect(script).toContain("revealFields?.replaceChildren()");
+    expect(script).toContain(
+      "window.setTimeout(hideRevealed, REVEAL_VISIBLE_MS)"
+    );
+    expect(script).toContain('window.addEventListener("pagehide"');
+    expect(script).toContain('"website-engagement-reveal-hide"');
+  });
+
+  test("the markup is masked by default: no panel content and no value is rendered on the server", () => {
+    expect(markup).toContain('id="website-engagement-reveal-panel"');
+    expect(markup).toMatch(
+      /id="website-engagement-reveal-panel"[^>]*\bhidden\b/
+    );
+    expect(markup).not.toMatch(
+      /\bsubmission\.(email|phone|message|name|contact)\b/
+    );
+  });
+
+  test("a11y: a persistent live region, a focusable panel, labelled controls", () => {
+    expect(markup).toMatch(
+      /id="website-engagement-reveal-status"[\s\S]{0,80}role="status"/
+    );
+    expect(markup).toContain(
+      'aria-labelledby="website-engagement-reveal-title"'
+    );
+    expect(markup).toMatch(
+      /id="website-engagement-reveal-panel"[\s\S]{0,60}tabindex="-1"/
+    );
+    expect(script).toContain("revealButton.focus()");
+    expect(script).toContain("revealPanel.focus()");
+  });
+
+  test("it left the NOT_YET_SCREENED ledger", () => {
+    expect(read("scripts/admin-screen-coverage-ledger.ts")).not.toContain(
+      "website_engagement.submissions.reveal"
+    );
   });
 });
 

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:0ccda790d0b97601e8511069fc28fba3cdd257f22754c3f72c9dbbc61d5080ef -->
+<!-- i18n-source-hash: sha256:555223870093f975e1d1efe432bd5df22abb0abb8bf7de63690a29557d8f0bd2 -->
 
 # Management Reporting
 
@@ -98,7 +98,7 @@ mendeklarasikan, pada tiap stream kursornya, sebuah sink `dimensional`
 `applyBatch`) dan, pada deskriptornya, kontrak `dimensional`
 (`ProjectionDimensionalContract`: `resetForTenant`, `readProjectionTotals`,
 `computeSourceTotals`, `exportRows`) — `_shared/module-contract.ts`,
-`MODULE_CONTRACT_VERSION` 4.9.0. Mesin ini tetap generik: ia menyerahkan
+`MODULE_CONTRACT_VERSION` 4.19.0 (field lokal ikut di dalam nomor upstream, lihat `_shared/module-contract.ts`). Mesin ini tetap generik: ia menyerahkan
 setiap batch yang diambil ke sink (worker inkremental DAN pass rebuild) di
 dalam transaksi terbatas yang sama, setelah advisory lock dan sebelum
 kursor maju; memanggil `resetForTenant` dari reset rebuild dalam transaksi

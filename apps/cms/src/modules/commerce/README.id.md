@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:3645ceae7cbc16bd816907bdcea96cf49382e27f54793475cd0e66035ccc1f97 -->
+<!-- i18n-source-hash: sha256:f40fbcadcbde50c74a59fa481ae9371c06cc9103b500f0fb1fc3572537a9a166 -->
 
 # `commerce`
 
@@ -1189,7 +1189,7 @@ menulis tiga tabel miliknya sendiri (`sql/933`).
 | Layar          | `src/pages/admin/commerce-reports.astro`                                                                     | Rentang tanggal (formulir GET), tiga tabel, panel kesegaran (`reporting.projections.read`), **Ekspor CSV** per proyeksi lewat `POST /api/v1/reports/exports/trigger` (`reporting.exports.export`), riwayat ekspor terbaru dengan tautan unduh (`reporting.exports.read`). Entri nav urutan 16, digerbangi `reporting.dashboard.read`                                                                                                                                                                                               |
 | Uji            | `tests/commerce-sales-report-domain.test.ts`, `tests/integration/commerce-sales-reports.integration.test.ts` | Aturan murni + pasangan registri; terhadap Postgres nyata: paid → baris, batal-setelah-bayar → dikurangkan di hari yang sama, rebuild identik byte-per-byte dengan live, rekonsiliasi tanpa selisih (dan tabel yang diutak-atik MEMANG ditandai), ekspor tabular, RLS                                                                                                                                                                                                                                                              |
 
-**Satu-satunya perubahan mesin** (`MODULE_CONTRACT_VERSION` 4.1.0 → 4.2.0 saat ditulis, dinomori ulang 4.7.0 pada sync 25 Oktober 2026 lalu 4.9.0 pada sync 29 November 2026, karena upstream memakai 4.2.0–4.8.0 sementara itu,
+**Satu-satunya perubahan mesin** (`MODULE_CONTRACT_VERSION` 4.1.0 → 4.2.0 saat ditulis, dinomori ulang 4.7.0 pada sync 25 Oktober 2026 lalu 4.9.0 pada sync 29 November 2026, karena upstream memakai 4.2.0–4.8.0 sementara itu; pada sync 6 Desember 2026 upstream sudah memakai semua nomor sampai 4.19.0, sehingga field itu dibawa di dalam 4.19.0 milik upstream tanpa nomor sendiri,
 aditif): `ProjectionCursorStream.dimensional` (`selectColumns` +
 `applyBatch`) dan `ProjectionDescriptor.dimensional` (empat hook). Worker
 inkremental dan pass rebuild memanggil sink pada setiap batch yang diambil

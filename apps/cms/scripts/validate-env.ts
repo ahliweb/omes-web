@@ -14,6 +14,16 @@
  */
 import { readFile } from "node:fs/promises";
 
+import {
+  currentVcpuCount,
+  describeAppProcessCountProblem,
+  effectiveInstanceCount,
+  parseAppProcessCount
+} from "../src/lib/server/app-process-count";
+import { parseShutdownTimeoutMs } from "../src/lib/server/graceful-shutdown";
+import { listModules } from "../src/modules";
+import { BOOL_VALUES, RULES, type Rule } from "./lib/env-rules";
+import { descriptorEnvironmentRules } from "./lib/module-environment";
 import { describeIdempotencySecretProblem } from "../src/lib/security/idempotency-hmac";
 import {
   isDeclaredAppUrl,
@@ -38,6 +48,8 @@ import {
   resolveCrmLeadsEncryptionRingUnchecked,
   resolveCrmLeadsHashRingUnchecked
 } from "../src/modules/crm-leads/domain/crm-leads-config";
+import { readPayrollAddendumFromEnv } from "../src/modules/_shared/payroll-dpia-addendum-gate";
+import { checkPayrollAddendumArtifact } from "./lib/payroll-addendum-artifact";
 import { resolveTelegramEngagementRing } from "../src/modules/telegram-engagement/domain/telegram-engagement-config";
 import { parseFcmCredentialsBase64 } from "../src/modules/push-delivery/domain/fcm-credentials";
 import { resolvePushAuthSecretRing } from "../src/modules/push-delivery/domain/push-auth-secret";
@@ -58,844 +70,7 @@ import {
 
 type EnvBag = Record<string, string | undefined>;
 
-type Rule = {
-  name: string;
-  required: boolean;
-  type: "string" | "int" | "bool" | "url-postgres" | "url-http" | "enum";
-  values?: readonly string[];
-  min?: number;
-  /** Rahasia yang tak boleh bernilai placeholder di produksi. */
-  secret?: boolean;
-};
-
-const BOOL_VALUES = ["true", "false"] as const;
-
-const RULES: readonly Rule[] = [
-  {
-    // `staging` DIHAPUS oleh ADR-0083 (diamandemen 11 Agustus 2026) bersama
-    // profil deployment-nya di `_shared/module-contract.ts`. Menyisakannya di
-    // sini akan membuat gerbang ini MENERIMA `APP_ENV=staging` untuk sebuah
-    // environment yang tidak ada — persis kegagalan yang ADR itu tutup: sebuah
-    // nama environment yang berhenti menandakan apa pun lebih buruk daripada
-    // nama yang hilang, karena pembaca `APP_ENV` berikutnya akan yakin dan
-    // salah. `test` BUKAN profil deployment dan tetap tinggal: ia dipakai
-    // harness (mis. drill DR/performa yang menolak `production`), dan tidak
-    // pernah menamai sebuah deployment.
-    name: "APP_ENV",
-    required: true,
-    type: "enum",
-    values: ["development", "test", "production"]
-  },
-  { name: "APP_URL", required: true, type: "url-http" },
-  {
-    name: "LOG_LEVEL",
-    required: false,
-    type: "enum",
-    // `warning` is the level the logger implements; `warn` is accepted as an
-    // alias it canonicalises. Finding D3: this list used to hold `warn` and NOT
-    // `warning`, so the only spelling that validated was the one that matched
-    // no level and silently fell back to `info`, and the spelling that worked
-    // was rejected. There was no value that both passed and worked.
-    values: ["debug", "info", "warning", "warn", "error"]
-  },
-  { name: "AUDIT_LOG_RETENTION_DAYS", required: false, type: "int", min: 1 },
-
-  { name: "DATABASE_URL", required: true, type: "url-postgres" },
-  { name: "DATABASE_POOL_MAX", required: false, type: "int", min: 1 },
-  {
-    name: "DATABASE_STATEMENT_TIMEOUT_MS",
-    required: false,
-    type: "int",
-    min: 0
-  },
-  { name: "DATABASE_PGBOUNCER", required: false, type: "bool" },
-  { name: "WORKER_DATABASE_URL", required: false, type: "url-postgres" },
-  { name: "SETUP_DATABASE_URL", required: false, type: "url-postgres" },
-
-  { name: "AUTH_SESSION_TTL_MIN", required: false, type: "int", min: 1 },
-  { name: "AUTH_COOKIE_SECURE", required: false, type: "bool" },
-  { name: "AUTH_LOGIN_MAX_ATTEMPTS", required: false, type: "int", min: 1 },
-  { name: "AUTH_LOGIN_RATE_LIMIT_MAX", required: false, type: "int", min: 1 },
-  {
-    name: "AUTH_LOGIN_RATE_LIMIT_WINDOW_SEC",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  { name: "AUTH_SOURCE_RATE_LIMIT_MAX", required: false, type: "int", min: 1 },
-  {
-    name: "AUTH_SOURCE_RATE_LIMIT_WINDOW_SEC",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  { name: "SETUP_RATE_LIMIT_MAX", required: false, type: "int", min: 1 },
-  { name: "SETUP_RATE_LIMIT_WINDOW_SEC", required: false, type: "int", min: 1 },
-  { name: "APP_INSTANCE_COUNT", required: false, type: "int", min: 1 },
-  { name: "TRUSTED_PROXY_ENABLED", required: false, type: "bool" },
-  { name: "TRUSTED_PROXY_HOP_COUNT", required: false, type: "int", min: 1 },
-  {
-    name: "AUTH_IP_HASH_SECRET",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  // Keys the HMAC of the idempotency request hash (ADR-0129 amendment 1).
-  // Required in production by the cross-rule below; the runtime fails closed too.
-  {
-    name: "IDEMPOTENCY_HMAC_SECRET",
-    required: false,
-    type: "string",
-    secret: true
-  },
-
-  { name: "AUTH_MFA_ENABLED", required: false, type: "bool" },
-  {
-    name: "AUTH_MFA_SECRET_ENCRYPTION_KEY",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  { name: "AUTH_MFA_TOTP_ISSUER", required: false, type: "string" },
-  { name: "AUTH_MFA_TOTP_PERIOD_SEC", required: false, type: "int", min: 1 },
-  {
-    name: "AUTH_MFA_TOTP_DIGITS",
-    required: false,
-    type: "enum",
-    values: ["6", "8"]
-  },
-  { name: "AUTH_MFA_TOTP_WINDOW_STEPS", required: false, type: "int", min: 0 },
-  { name: "AUTH_MFA_CHALLENGE_TTL_SEC", required: false, type: "int", min: 1 },
-  { name: "AUTH_MFA_STEPUP_TTL_SEC", required: false, type: "int", min: 1 },
-  {
-    name: "AUTH_MFA_MAX_VERIFY_ATTEMPTS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  { name: "AUTH_MFA_LOCKOUT_MINUTES", required: false, type: "int", min: 1 },
-  { name: "AUTH_MFA_RATE_LIMIT_MAX", required: false, type: "int", min: 1 },
-  {
-    name: "AUTH_MFA_RATE_LIMIT_WINDOW_SEC",
-    required: false,
-    type: "int",
-    min: 1
-  },
-
-  { name: "AUTH_SSO_ENABLED", required: false, type: "bool" },
-  {
-    name: "AUTH_SSO_CREDENTIAL_ENCRYPTION_KEY",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  {
-    name: "AUTH_SSO_DISCOVERY_TIMEOUT_MS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  { name: "AUTH_SSO_MAX_RESPONSE_BYTES", required: false, type: "int", min: 1 },
-  {
-    name: "AUTH_SSO_MAX_PROVIDERS_PER_TENANT",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "AUTH_SSO_OAUTH_REQUEST_TTL_SEC",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  { name: "AUTH_SSO_ALLOW_INSECURE_HOSTS", required: false, type: "string" },
-
-  // Password recovery (Wave 2 delta auth). All optional: the flow ships on with
-  // safe defaults, because a recovery path that has to be switched on is a
-  // recovery path that is off when it is needed.
-  //
-  // `AUTH_URL_PARAM_ENCRYPTION_KEY` is the one exception to "optional means
-  // cosmetic": unset, the emailed link carries plain `?token=…&tenantId=…`;
-  // set (32 bytes base64, `openssl rand -base64 32`, SEPARATE from MFA's and
-  // SSO's), both are sealed into one opaque `?p=` value. Either way the token
-  // itself is a 256-bit CSPRNG value — this is defense-in-depth, not the
-  // primary control, which is why an invalid key degrades to plain params
-  // instead of failing closed.
-  {
-    name: "AUTH_PASSWORD_RESET_TOKEN_TTL_MIN",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "AUTH_PASSWORD_RESET_RATE_LIMIT_MAX",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "AUTH_PASSWORD_RESET_RATE_LIMIT_WINDOW_SEC",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  // Public self-registration (Wave 2 delta auth). Off by default; the two rate
-  // limit knobs apply to the public submit endpoint only.
-  { name: "AUTH_SELF_REGISTRATION_ENABLED", required: false, type: "bool" },
-  {
-    name: "AUTH_SELF_REGISTRATION_RATE_LIMIT_MAX",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "AUTH_SELF_REGISTRATION_RATE_LIMIT_WINDOW_SEC",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "AUTH_URL_PARAM_ENCRYPTION_KEY",
-    required: false,
-    type: "string",
-    secret: true
-  },
-
-  // Full-online deployment-profile gate + Cloudflare Turnstile (Issue #186).
-  // All optional/off by default so every LAN/offline deployment passes with
-  // none of them set. `TURNSTILE_SITE_KEY` is public (embedded in the widget),
-  // so it is NOT marked `secret`; only `TURNSTILE_SECRET_KEY` is.
-  { name: "AUTH_ONLINE_SECURITY_ENABLED", required: false, type: "bool" },
-  {
-    name: "AUTH_ONLINE_SECURITY_PROFILE",
-    required: false,
-    type: "enum",
-    values: ["disabled", "full_online"]
-  },
-  { name: "TURNSTILE_ENABLED", required: false, type: "bool" },
-  { name: "TURNSTILE_SITE_KEY", required: false, type: "string" },
-  {
-    name: "TURNSTILE_SECRET_KEY",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  { name: "TURNSTILE_EXPECTED_HOSTNAME", required: false, type: "string" },
-  {
-    name: "TURNSTILE_VERIFY_TIMEOUT_MS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  { name: "TURNSTILE_MAX_TOKEN_AGE_SEC", required: false, type: "int", min: 1 },
-  {
-    name: "TURNSTILE_MAX_RESPONSE_BYTES",
-    required: false,
-    type: "int",
-    min: 1
-  },
-
-  { name: "AWCMS_SYNC_ENABLED", required: false, type: "bool" },
-  {
-    name: "AWCMS_SYNC_HMAC_SECRET",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  { name: "AWCMS_SYNC_MAX_SKEW_SEC", required: false, type: "int", min: 1 },
-  { name: "SYNC_HMAC_ALLOW_LEGACY", required: false, type: "bool" },
-
-  {
-    name: "STORAGE_DRIVER",
-    required: false,
-    type: "enum",
-    values: ["local", "r2", "s3"]
-  },
-  { name: "LOCAL_STORAGE_PATH", required: false, type: "string" },
-  { name: "R2_ENABLED", required: false, type: "bool" },
-
-  { name: "EMAIL_ENABLED", required: false, type: "bool" },
-  { name: "EMAIL_FROM_NAME", required: false, type: "string" },
-  { name: "EMAIL_SEND_TIMEOUT_MS", required: false, type: "int", min: 1 },
-  { name: "EMAIL_SEND_MAX_RETRIES", required: false, type: "int", min: 0 },
-  // Issue #1159 (ADR-0151 §1). Unset = v1; anything else but v1/v2 is an error.
-  { name: "EMAIL_MAILKETING_V2_VERIFIED", required: false, type: "bool" },
-  {
-    name: "EMAIL_MAILKETING_API_VERSION",
-    required: false,
-    type: "enum",
-    values: ["v1", "v2"]
-  },
-  // Issue #1159 (ADR-0151 Q12). Unset = x-api-token; anything else is an error.
-  {
-    name: "EMAIL_MAILKETING_V2_AUTH_SCHEME",
-    required: false,
-    type: "enum",
-    values: ["x-api-token", "bearer"]
-  },
-
-  // Installable admin (Issue #1105). Optional branding of the Home Screen app;
-  // the manifest falls back to defaults on an empty or invalid value.
-  { name: "PWA_APP_NAME", required: false, type: "string" },
-  { name: "PWA_APP_SHORT_NAME", required: false, type: "string" },
-  { name: "PWA_THEME_COLOR", required: false, type: "string" },
-  { name: "PWA_BACKGROUND_COLOR", required: false, type: "string" },
-  { name: "PWA_ICON_192_PATH", required: false, type: "string" },
-  { name: "PWA_ICON_512_PATH", required: false, type: "string" },
-  { name: "PWA_ICON_MASKABLE_512_PATH", required: false, type: "string" },
-  { name: "PWA_APPLE_TOUCH_ICON_PATH", required: false, type: "string" },
-
-  // Deployment product identity (Issue #1352). All optional; unset = "AWCMS".
-  // Invalid values fall back to the default (src/lib/product-identity.ts).
-  { name: "PRODUCT_NAME", required: false, type: "string" },
-  { name: "PRODUCT_WORDMARK", required: false, type: "string" },
-  { name: "PRODUCT_VERSION", required: false, type: "string" },
-  { name: "PRODUCT_FRONT_DOOR_PATH", required: false, type: "string" },
-
-  // push_delivery (ADR-0074, epic #463). Off by default; off means the
-  // dispatcher claims nothing at all. `PUSH_PROVIDER` is an enum listing only
-  // the adapters that EXIST — `fcm`/`web_push` join it in Issue #466, and
-  // listing them early would let a deployment pass validation here and then
-  // fail at resolve time, which is the worst place to learn it.
-  // Issue #1171, ADR-0154 section 5 — realtime progress stream caps and the
-  // slow-consumer threshold. Optional; unset means the conservative default in
-  // `_shared/sse-progress.ts`. The caps are PER INSTANCE.
-  {
-    name: "REALTIME_SSE_MAX_CONNECTIONS_PER_ACTOR",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "REALTIME_SSE_MAX_CONNECTIONS_PER_TENANT",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "REALTIME_SSE_MAX_CONNECTIONS_PER_INSTANCE",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "REALTIME_SSE_SLOW_CONSUMER_BYTES",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "REALTIME_SSE_SLOW_CONSUMER_GRACE_MS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  // Issue #1171, ADR-0154 section 2 and 7: the LISTEN/NOTIFY wake-up hint.
-  // Default on; not attempted under DATABASE_PGBOUNCER=true.
-  { name: "REALTIME_WAKE_HINT_ENABLED", required: false, type: "bool" },
-  // Optional DIRECT connection for the wake listener (a session LISTEN does not
-  // survive PgBouncer transaction pooling). The application role, never a
-  // privileged one: the listener refuses SUPERUSER/BYPASSRLS at connect.
-  {
-    name: "REALTIME_LISTEN_DATABASE_URL",
-    required: false,
-    type: "url-postgres",
-    secret: true
-  },
-  { name: "PUSH_ENABLED", required: false, type: "bool" },
-  {
-    name: "PUSH_PROVIDER",
-    required: false,
-    type: "enum",
-    values: ["log", "fcm", "web_push"]
-  },
-  {
-    name: "PUSH_PAYLOAD_FORMAT",
-    required: false,
-    type: "enum",
-    values: ["legacy", "declarative"]
-  },
-  { name: "PUSH_SEND_MAX_RETRIES", required: false, type: "int", min: 0 },
-  { name: "PUSH_SEND_TIMEOUT_MS", required: false, type: "int", min: 1 },
-  { name: "PUSH_FCM_CREDENTIALS_BASE64", required: false, type: "string" },
-  {
-    name: "PUSH_AUTH_SECRET_ENCRYPTION_KEYS",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  { name: "PUSH_VAPID_PUBLIC_KEY", required: false, type: "string" },
-  { name: "PUSH_VAPID_PRIVATE_KEY", required: false, type: "string" },
-  { name: "PUSH_VAPID_SUBJECT", required: false, type: "string" },
-
-  // whatsapp_delivery (ADR-0133, Issue #963). Off by default; off means enqueue
-  // answers `refused: DISABLED` and the dispatcher claims nothing. Credentials
-  // are per DEPLOYMENT, never per tenant. `WHATSAPP_PROVIDER` lists only the
-  // adapters that exist.
-  { name: "WHATSAPP_ENABLED", required: false, type: "bool" },
-  {
-    name: "WHATSAPP_PROVIDER",
-    required: false,
-    type: "enum",
-    values: ["log", "fonnte", "meta"]
-  },
-  { name: "WHATSAPP_SEND_MAX_RETRIES", required: false, type: "int", min: 0 },
-  { name: "WHATSAPP_SEND_TIMEOUT_MS", required: false, type: "int", min: 1 },
-  {
-    name: "WHATSAPP_RATE_PER_RECIPIENT_PER_HOUR",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "WHATSAPP_RATE_PER_TENANT_PER_HOUR",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  { name: "WHATSAPP_DEFAULT_COUNTRY_CODE", required: false, type: "string" },
-  // Per-SENDER caps for tenant-owned senders (Issue #1141), counted at dispatch.
-  {
-    name: "WHATSAPP_SENDER_RATE_PER_HOUR",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "WHATSAPP_SENDER_RATE_PER_DAY",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  // Rows sent before a tenant-owned sender is re-validated mid-pass (Issue #1231 L1).
-  {
-    name: "WHATSAPP_SENDER_REVALIDATE_EVERY_ROWS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "WHATSAPP_RATE_SECURITY_PER_RECIPIENT_PER_HOUR",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  // Secret key ring (`keyId:base64` pairs, first writes, all read) for the
-  // recipient hash that consent, suppression and rate limits key on. No default.
-  {
-    name: "WHATSAPP_RECIPIENT_HASH_KEYS",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  { name: "WHATSAPP_FONNTE_TOKEN", required: false, type: "string" },
-  { name: "WHATSAPP_META_ACCESS_TOKEN", required: false, type: "string" },
-  { name: "WHATSAPP_META_PHONE_NUMBER_ID", required: false, type: "string" },
-  { name: "WHATSAPP_META_API_VERSION", required: false, type: "string" },
-  // StarSender (UNOFFICIAL WhatsApp gateway, Issue #1142, ADR-0148 section 7).
-  // Off by default; only the exact value `true` enables the adapter. Enabling it
-  // is necessary and not sufficient to send: a device must be attested, the
-  // tenant must hold an active risk acknowledgement of the current approved text,
-  // and the capability needs evidence.
-  { name: "WHATSAPP_STARSENDER_ENABLED", required: false, type: "bool" },
-
-  // channel_accounts (ADR-0148, Issue #1140). Off by default; off means every
-  // route answers 503 after authorization. The ring encrypts every tenant's
-  // provider credentials and is a secret, never echoed.
-  { name: "CHANNEL_ACCOUNTS_ENABLED", required: false, type: "bool" },
-  {
-    name: "CHANNEL_SECRETS_ENCRYPTION_KEYS",
-    required: false,
-    type: "string",
-    secret: true
-  },
-
-  // social_publishing (Issue #1145, ADR-0157). Deployment switch, OFF by default:
-  // with it unset the composition roots keep blog_content's no-op adapter, every
-  // route answers 503 after authorization and the dispatcher claims nothing. It
-  // needs CHANNEL_ACCOUNTS_ENABLED (checked below): an account registry that is
-  // off refuses every account, so nothing could publish.
-  { name: "SOCIAL_PUBLISHING_ENABLED", required: false, type: "bool" },
-  {
-    name: "SOCIAL_PUBLISHING_FACEBOOK_ENABLED",
-    required: false,
-    type: "bool"
-  },
-  {
-    name: "SOCIAL_PUBLISHING_DATABASE_URL",
-    required: false,
-    type: "url-postgres"
-  },
-  // The scheduled payroll catalog check (Issue #1095). Read by the job only.
-  {
-    name: "PAYROLL_CATALOG_AUDIT_DATABASE_URL",
-    required: false,
-    type: "url-postgres"
-  },
-
-  // crm_leads (ADR-0153, Issue #1166). Deployment switch, OFF by default: every
-  // route answers 503 after authorization. TWO secret rings (ADR-0137 section
-  // 3): one encrypts every lead contact point, the other keys every per-tenant
-  // contact-point hash; never echoed. Absent means intake with contact points
-  // and lookup fail closed; present they are validated below.
-  { name: "CRM_LEADS_ENABLED", required: false, type: "bool" },
-  {
-    name: "CRM_LEADS_ENCRYPTION_KEYS",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  {
-    name: "CRM_LEADS_HASH_KEYS",
-    required: false,
-    type: "string",
-    secret: true
-  },
-
-  // website_engagement (ADR-0155, Issue #1153). No deployment switch: the module
-  // is inert until a tenant creates a source. TWO secret rings (ADR-0137 section
-  // 3, Issue #1262): one encrypts every submission's contact details, the other
-  // keys every source-token and identifier hash; never echoed. Absent means the
-  // public intake and source creation fail closed; present they are validated
-  // below. The LEGACY hash keys are verify-only, for source tokens hashed under
-  // the retired single ring, and are removed once `security:readiness` shows no
-  // source left on them. `WEBSITE_ENGAGEMENT_KEYS` is that retired single ring:
-  // still declared so a stale value is REFUSED by name instead of ignored.
-  {
-    name: "WEBSITE_ENGAGEMENT_ENCRYPTION_KEYS",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  {
-    name: "WEBSITE_ENGAGEMENT_HASH_KEYS",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  {
-    name: "WEBSITE_ENGAGEMENT_LEGACY_HASH_KEYS",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  {
-    name: "WEBSITE_ENGAGEMENT_KEYS",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  {
-    name: "WEBSITE_ENGAGEMENT_RATE_LIMIT_MAX",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "WEBSITE_ENGAGEMENT_RATE_LIMIT_WINDOW_SEC",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "WEBSITE_ENGAGEMENT_SOURCE_RATE_LIMIT_MAX",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "WEBSITE_ENGAGEMENT_INTERACTION_RATE_LIMIT_MAX",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "WEBSITE_ENGAGEMENT_SOURCE_RATE_LIMIT_WINDOW_SEC",
-    required: false,
-    type: "int",
-    min: 1
-  },
-
-  // telegram_engagement (ADR-0152, Issue #1156): CUSTOMER bots, separate from
-  // telegram_delivery. Off by default; the ring is a secret and never echoed.
-  { name: "TELEGRAM_ENGAGEMENT_ENABLED", required: false, type: "bool" },
-  {
-    name: "TELEGRAM_ENGAGEMENT_KEYS",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  {
-    name: "TELEGRAM_ENGAGEMENT_DATABASE_URL",
-    required: false,
-    type: "url-postgres"
-  },
-  {
-    name: "TELEGRAM_ENGAGEMENT_DAILY_CAP",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "TELEGRAM_ENGAGEMENT_WEBHOOK_RATE_PER_MINUTE",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "TELEGRAM_ENGAGEMENT_ENDPOINT_RATE_PER_MINUTE",
-    required: false,
-    type: "int",
-    min: 1
-  },
-
-  // telegram_delivery (ADR-0140, Issue #965). Off by default; off means enqueue
-  // answers `refused: DISABLED`, the webhook answers 404 and the dispatcher claims
-  // nothing. ONE bot per DEPLOYMENT (never per tenant). The token, the webhook
-  // secret and both key rings are secrets and are never echoed.
-  { name: "TELEGRAM_ENABLED", required: false, type: "bool" },
-  {
-    name: "TELEGRAM_BOT_TOKEN",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  { name: "TELEGRAM_BOT_USERNAME", required: false, type: "string" },
-  {
-    name: "TELEGRAM_WEBHOOK_SECRET",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  {
-    name: "TELEGRAM_CHAT_ENCRYPTION_KEYS",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  {
-    name: "TELEGRAM_CHAT_HASH_KEYS",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  { name: "TELEGRAM_SEND_MAX_RETRIES", required: false, type: "int", min: 0 },
-  { name: "TELEGRAM_SEND_TIMEOUT_MS", required: false, type: "int", min: 1 },
-  {
-    name: "TELEGRAM_RATE_PER_CHAT_INTERVAL_MS",
-    required: false,
-    type: "int",
-    min: 1000
-  },
-  {
-    name: "TELEGRAM_RATE_GLOBAL_PER_SECOND",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "TELEGRAM_RETRY_AFTER_CAP_SECONDS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "TELEGRAM_DISPATCH_BATCH_SIZE",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "TELEGRAM_RATE_PER_BINDING_PER_HOUR",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "TELEGRAM_RATE_PER_TENANT_PER_HOUR",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "TELEGRAM_WEBHOOK_RATE_PER_MINUTE",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "TELEGRAM_MESSAGE_RETENTION_DAYS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "TELEGRAM_BINDING_RETENTION_DAYS",
-    required: false,
-    type: "int",
-    min: 7
-  },
-  {
-    name: "TELEGRAM_LINK_CODE_RETENTION_DAYS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-
-  // visitor_analytics (ported from awcms-micro epic #617-#624). All optional,
-  // privacy-first off-by-default; see
-  // src/modules/visitor-analytics/domain/visitor-analytics-config.ts. The
-  // HASH_SALT cross-rule below requires a real salt whenever the module is
-  // enabled (salted HMAC of visitor identifiers must not use an empty key).
-  { name: "VISITOR_ANALYTICS_ENABLED", required: false, type: "bool" },
-  {
-    name: "VISITOR_ANALYTICS_MODE",
-    required: false,
-    type: "enum",
-    values: ["basic", "detailed"]
-  },
-  { name: "VISITOR_ANALYTICS_COLLECT_ADMIN", required: false, type: "bool" },
-  { name: "VISITOR_ANALYTICS_COLLECT_PUBLIC", required: false, type: "bool" },
-  { name: "VISITOR_ANALYTICS_COLLECT_API", required: false, type: "bool" },
-  { name: "VISITOR_ANALYTICS_DETAILED_ENABLED", required: false, type: "bool" },
-  { name: "VISITOR_ANALYTICS_RAW_IP_ENABLED", required: false, type: "bool" },
-  {
-    name: "VISITOR_ANALYTICS_RAW_USER_AGENT_ENABLED",
-    required: false,
-    type: "bool"
-  },
-  { name: "VISITOR_ANALYTICS_GEO_ENABLED", required: false, type: "bool" },
-  { name: "VISITOR_ANALYTICS_TRUST_PROXY", required: false, type: "bool" },
-  { name: "VISITOR_ANALYTICS_TRUST_CLOUDFLARE", required: false, type: "bool" },
-  {
-    name: "VISITOR_ANALYTICS_ONLINE_WINDOW_SECONDS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "VISITOR_ANALYTICS_EVENT_RETENTION_DAYS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "VISITOR_ANALYTICS_RAW_DETAIL_RETENTION_DAYS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "VISITOR_ANALYTICS_ROLLUP_RETENTION_DAYS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "VISITOR_ANALYTICS_VISITOR_KEY_COOKIE_TTL_DAYS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  // Per-IP rate-limit backstop on the PUBLIC ingest beacon
-  // (`POST /api/v1/analytics/collect`). Optional; the endpoint applies safe
-  // defaults (120 req / 60 s per IP) when unset or invalid.
-  {
-    name: "VISITOR_ANALYTICS_COLLECT_RATE_LIMIT_MAX",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "VISITOR_ANALYTICS_COLLECT_RATE_LIMIT_WINDOW_SEC",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "VISITOR_ANALYTICS_HASH_SALT",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  // comments (ADR-0041). Both are OPTIONAL, and both degrade rather than fail:
-  // without the encryption key, reply-notify subscriptions store an
-  // unresolvable sentinel instead of a recipient (no plaintext address ever
-  // reaches disk); without the timing secret, the form's timing token is signed
-  // with a per-process random key. `security:readiness` explains the cost of
-  // each — see `checkCommentsSecrets` there.
-  {
-    name: "COMMENTS_SUBSCRIBER_ENCRYPTION_KEY",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  {
-    name: "COMMENTS_TIMING_SECRET",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  { name: "COMMENTS_RETENTION_DAYS", required: false, type: "int", min: 1 },
-  // ADR-0042 edge cache (Varnish). All optional: unset means the subsystem is
-  // inert. The one dangerous combination — a purge endpoint with no token, which
-  // makes every invalidation fail silently — is a CRITICAL finding in
-  // `security:readiness` (`checkEdgeCacheConfigured`) rather than a shape error
-  // here, because it is a relationship between two variables, not a bad value in
-  // one of them.
-  { name: "EDGE_CACHE_MODE", required: false, type: "string" },
-  { name: "EDGE_CACHE_PURGE_ENDPOINT", required: false, type: "string" },
-  {
-    name: "EDGE_CACHE_PURGE_TOKEN",
-    required: false,
-    type: "string",
-    secret: true
-  },
-  { name: "EDGE_CACHE_MAX_TTL_SECONDS", required: false, type: "int", min: 0 },
-  {
-    name: "EDGE_CACHE_STALE_WHILE_REVALIDATE_SECONDS",
-    required: false,
-    type: "int",
-    min: 0
-  },
-  {
-    name: "EDGE_CACHE_AUTO_REQUEST_RATE_THRESHOLD",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "EDGE_CACHE_AUTO_LATENCY_THRESHOLD_MS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "EDGE_CACHE_AUTO_WINDOW_SECONDS",
-    required: false,
-    type: "int",
-    min: 1
-  },
-  {
-    name: "EDGE_CACHE_PUBLIC_SURFACES",
-    required: false,
-    type: "enum",
-    values: ["pressure", "always"]
-  },
-  { name: "EDGE_CACHE_PURGE_BATCH_SIZE", required: false, type: "int", min: 1 },
-  // Issue #1282 CDN purge (revisit of C14): off unless EDGE_CACHE_CDN_PURGE=on;
-  // with it on, missing credentials are a CRITICAL `security:readiness` finding
-  // and the purge worker refuses to run (the queue keeps its rows).
-  { name: "EDGE_CACHE_CDN_PURGE", required: false, type: "string" },
-  { name: "EDGE_CACHE_CDN_API_BASE", required: false, type: "string" },
-  { name: "EDGE_CACHE_CDN_ZONE_ID", required: false, type: "string" },
-  {
-    name: "EDGE_CACHE_CDN_API_TOKEN",
-    required: false,
-    type: "string",
-    secret: true
-  }
-];
+export { RULES };
 
 /** Nilai placeholder yang aman di dev tapi dilarang di produksi. */
 const PLACEHOLDER_SECRETS = new Set(["change-me", "changeme", "secret", ""]);
@@ -1184,6 +359,22 @@ export function telegramDispatchLoginProblems(env: EnvBag): string[] {
 }
 
 /**
+ * Issue #1479 (ADR-0162 O1): the sender-verify job's login must be its OWN role
+ * (`awcms_email_senders_verify`, sql/460). Checked only when a value is set: a
+ * deployment that has not activated the role yet is warned about
+ * ({@link collectEnvWarnings}), not blocked.
+ */
+export function emailSendersVerifyLoginProblems(env: EnvBag): string[] {
+  return dedicatedLoginProblems(
+    env,
+    "EMAIL_SENDERS_VERIFY_DATABASE_URL",
+    "EMAIL_SENDERS_VERIFY_DATABASE_URL harus berupa URL postgres dengan user (role awcms_email_senders_verify, sql/460).",
+    (name) =>
+      `EMAIL_SENDERS_VERIFY_DATABASE_URL memakai user yang sama dengan ${name}; job verifikasi sender wajib login sebagai role-nya sendiri (awcms_email_senders_verify).`
+  );
+}
+
+/**
  * Issue #1146 (ADR-0157 section 6): the social dispatcher's login must be its
  * OWN role, for the same reason as the Telegram one above.
  */
@@ -1195,6 +386,109 @@ export function socialDispatchLoginProblems(env: EnvBag): string[] {
     (name) =>
       `SOCIAL_PUBLISHING_DATABASE_URL memakai user yang sama dengan ${name}; dispatcher penerbitan sosial wajib login sebagai role-nya sendiri (awcms_social_dispatch).`
   );
+}
+
+/**
+ * ADR-0174 slice S2: the token-exchange job's login must be its OWN role
+ * (awcms_social_token): not a shared login, and not the publish dispatcher's
+ * either, so minting and publishing-decrypt authority never share a principal
+ * (ADR-0174 "separation of authority"). No value is echoed.
+ */
+export function socialTokenLoginProblems(env: EnvBag): string[] {
+  const problems = dedicatedLoginProblems(
+    env,
+    "SOCIAL_TOKEN_DATABASE_URL",
+    "SOCIAL_TOKEN_DATABASE_URL harus berupa URL postgres dengan user (role awcms_social_token, sql/479 dan sql/482); job pertukaran token tidak pernah jatuh balik ke login lain.",
+    (name) =>
+      `SOCIAL_TOKEN_DATABASE_URL memakai user yang sama dengan ${name}; job pertukaran token wajib login sebagai role-nya sendiri (awcms_social_token).`
+  );
+  const userOf = (variable: string): string | null => {
+    try {
+      return (
+        decodeURIComponent(new URL((env[variable] ?? "").trim()).username) ||
+        null
+      );
+    } catch {
+      return null;
+    }
+  };
+  const tokenUser = userOf("SOCIAL_TOKEN_DATABASE_URL");
+
+  if (
+    tokenUser !== null &&
+    tokenUser === userOf("SOCIAL_PUBLISHING_DATABASE_URL")
+  ) {
+    problems.push(
+      "SOCIAL_TOKEN_DATABASE_URL memakai user yang sama dengan SOCIAL_PUBLISHING_DATABASE_URL; otoritas mencetak token dan otoritas membaca token untuk menerbitkan tidak boleh berada di satu role (ADR-0174)."
+    );
+  }
+
+  return problems;
+}
+
+/**
+ * ADR-0174 section 3, owner decision Q5 (a): the OAuth client secret of the
+ * publishing app lives in the environment of the token job ONLY. This check
+ * runs against the deployment's application environment (the web process,
+ * and the source every scheduled job copies from), so ANY variable named
+ * `SOCIAL_META_APP_SECRET...` here (the `_NEXT` of a rotation included) is
+ * refused. Matched by prefix over the names, so the secret is never read.
+ */
+export function socialAppSecretPlacementProblems(env: EnvBag): string[] {
+  return Object.keys(env)
+    .filter(
+      (name) =>
+        name.startsWith("SOCIAL_META_APP_SECRET") &&
+        (env[name] ?? "").trim() !== ""
+    )
+    .sort()
+    .map(
+      (name) =>
+        `${name} tidak boleh ada di environment aplikasi web (ADR-0174 Q5): secret aplikasi Meta hanya milik job social-publishing:token-exchange, dan dispatcher penerbitan tidak pernah memegangnya.`
+    );
+}
+
+/**
+ * ADR-0174 slice S2 and owner decision Q10: the Facebook token exchange is
+ * not production-ready (Meta app review and business verification are a hard
+ * gate, and the provider behaviour it relies on is marked needs verification).
+ */
+export function socialTokenExchangeProblems(env: EnvBag): string[] {
+  const problems: string[] = [];
+
+  if ((env.SOCIAL_TOKEN_DATABASE_URL ?? "").trim() !== "") {
+    problems.push(...socialTokenLoginProblems(env));
+  }
+
+  if (env.SOCIAL_TOKEN_FACEBOOK_EXCHANGE_ENABLED !== "true") return problems;
+
+  const appEnv = env.APP_ENV?.trim();
+
+  // Security audit L5 of PR #1638: fail closed, an unset APP_ENV counts as
+  // production for this switch.
+  if (appEnv !== "development" && appEnv !== "test") {
+    problems.push(
+      "SOCIAL_TOKEN_FACEBOOK_EXCHANGE_ENABLED=true ditolak di produksi (APP_ENV yang tidak diset dianggap produksi): konektor belum siap produksi sampai Meta app review dan business verification selesai serta perilaku provider yang ditandai needs verification di ADR-0174 dikonfirmasi (keputusan pemilik Q10)."
+    );
+  }
+
+  if (env.SOCIAL_PUBLISHING_ENABLED !== "true") {
+    problems.push(
+      "SOCIAL_TOKEN_FACEBOOK_EXCHANGE_ENABLED=true memerlukan SOCIAL_PUBLISHING_ENABLED=true (job pertukaran token adalah bagian dari modul social_publishing)."
+    );
+  }
+
+  if ((env.SOCIAL_TOKEN_DATABASE_URL ?? "").trim() === "") {
+    problems.push(...socialTokenLoginProblems(env));
+  }
+
+  if (!/^[0-9]{1,32}$/.test((env.SOCIAL_META_APP_ID ?? "").trim())) {
+    problems.push(
+      "SOCIAL_TOKEN_FACEBOOK_EXCHANGE_ENABLED=true memerlukan SOCIAL_META_APP_ID berupa id aplikasi Meta (angka)."
+    );
+  }
+
+  return problems;
 }
 
 /**
@@ -1238,14 +532,33 @@ export function collectEnvWarnings(env: EnvBag): string[] {
     warnings.push(MAILKETING_V2_UNVERIFIED_WARNING);
   }
 
+  if (
+    env.EMAIL_SENDER_ROUTING_ENABLED?.trim() === "true" &&
+    (env.EMAIL_SENDERS_VERIFY_DATABASE_URL ?? "").trim() === ""
+  ) {
+    warnings.push(
+      "EMAIL_SENDER_ROUTING_ENABLED=true tanpa EMAIL_SENDERS_VERIFY_DATABASE_URL: job email:senders:verify menolak berjalan tanpa role awcms_email_senders_verify (sql/460), sehingga verifikasi sender kedaluwarsa dan surel sender tenant ditahan."
+    );
+  }
+
   return warnings;
 }
 
-export function validateEnv(env: EnvBag): string[] {
+export function validateEnv(
+  env: EnvBag,
+  /** Injected only by tests; production reads the node's own vCPU count. */
+  vcpus: number = currentVcpuCount()
+): string[] {
   const problems: string[] = [];
   const isProduction = env.APP_ENV === "production";
 
-  for (const rule of RULES) {
+  // Central rules first, then the rules module descriptors declare for their
+  // own variables (`environment.rules`, Issue #1466). A descriptor cannot
+  // re-declare a central name or make anything required (the gate refuses it).
+  for (const rule of [
+    ...RULES,
+    ...descriptorEnvironmentRules(listModules())
+  ] as readonly Rule[]) {
     const raw = env[rule.name];
     const present = raw !== undefined && raw.trim() !== "";
 
@@ -1264,6 +577,8 @@ export function validateEnv(env: EnvBag): string[] {
           problems.push(`${rule.name} harus bilangan bulat, dapat "${value}".`);
         } else if (rule.min !== undefined && Number(value) < rule.min) {
           problems.push(`${rule.name} harus >= ${rule.min}, dapat ${value}.`);
+        } else if (rule.max !== undefined && Number(value) > rule.max) {
+          problems.push(`${rule.name} harus <= ${rule.max}, dapat ${value}.`);
         }
         break;
       }
@@ -1556,6 +871,16 @@ export function validateEnv(env: EnvBag): string[] {
     problems.push(...socialDispatchLoginProblems(env));
   }
 
+  // Issue #1479: when the sender-verify role's login is set, it must not be the
+  // app, worker or setup user (the key ring would then sit next to a broader login).
+  if ((env.EMAIL_SENDERS_VERIFY_DATABASE_URL ?? "").trim() !== "") {
+    problems.push(...emailSendersVerifyLoginProblems(env));
+  }
+  // ADR-0174 slice S2: the app secret never in this environment, the token
+  // job's own login, and the Facebook exchange switch.
+  problems.push(...socialAppSecretPlacementProblems(env));
+  problems.push(...socialTokenExchangeProblems(env));
+
   if (
     env.SOCIAL_PUBLISHING_FACEBOOK_ENABLED === "true" &&
     env.SOCIAL_PUBLISHING_ENABLED !== "true"
@@ -1573,9 +898,9 @@ export function validateEnv(env: EnvBag): string[] {
     // back to a built-in default origin when it is blank; here a blank or
     // malformed origin would make the module hand a provider a redirect URI at a
     // host the operator never declared. Same predicate as the runtime.
-    if (!isDeclaredAppUrl(env.APP_URL)) {
+    if (!isDeclaredAppUrl(env.APP_URL, env.APP_ENV)) {
       problems.push(
-        "APP_URL wajib diisi dengan URL http(s) absolut tanpa kredensial saat CHANNEL_ACCOUNTS_ENABLED=true (redirect URI OAuth akun kanal adalah origin deployment ini; tanpa itu alur otorisasi ditolak)."
+        "APP_URL wajib diisi dengan URL https absolut tanpa kredensial saat CHANNEL_ACCOUNTS_ENABLED=true (http hanya diterima bila APP_ENV=development; redirect URI OAuth akun kanal adalah origin deployment ini, dan kode otorisasi tidak boleh lewat jaringan polos; tanpa itu alur otorisasi ditolak)."
       );
     }
 
@@ -1870,23 +1195,84 @@ export function validateEnv(env: EnvBag): string[] {
     );
   }
 
+  // `APP_PROCESS_COUNT` (#1502, ADR-0172): bilangan bulat positif desimal dan
+  // tidak melebihi jumlah vCPU node. Nilai tak sah DITOLAK, bukan dibulatkan ke 1.
+  {
+    const rawProcessCount = env.APP_PROCESS_COUNT;
+    const processCount = parseAppProcessCount(rawProcessCount, vcpus);
+
+    if (!processCount.ok) {
+      problems.push(
+        describeAppProcessCountProblem(rawProcessCount, processCount)
+      );
+    }
+  }
+
+  // `APP_SHUTDOWN_TIMEOUT_MS` (#1505, ADR-0172): batas keras drain, 1000-120000 ms.
+  {
+    const shutdownTimeout = parseShutdownTimeoutMs(env.APP_SHUTDOWN_TIMEOUT_MS);
+
+    if (!shutdownTimeout.ok) {
+      problems.push(shutdownTimeout.message);
+    }
+  }
+
   // Multi-instance wajib punya rate limiter bersama (#1285, ADR-0066): tanpa
   // Redis tiap instance menghitung jendelanya sendiri sehingga setiap batas
   // menjadi N kali lipat. Ini error, bukan peringatan.
-  const instanceCount = Number.parseInt(
-    (env.APP_INSTANCE_COUNT ?? "").trim(),
-    10
-  );
+  // Instance efektif = replika (`APP_INSTANCE_COUNT`) x proses per replika
+  // (`APP_PROCESS_COUNT`, #1503, ADR-0172 Keputusan 3.2): tiap proses menghitung
+  // jendelanya sendiri, jadi 1 replika x 2 proses sama saja dengan 2 replika.
+  const instanceCount = effectiveInstanceCount(env);
 
   if (
-    Number.isInteger(instanceCount) &&
     instanceCount > 1 &&
     ((env.REDIS_ENABLED ?? "").trim().toLowerCase() !== "true" ||
       (env.REDIS_URL ?? "").trim() === "")
   ) {
     problems.push(
-      `APP_INSTANCE_COUNT=${instanceCount} (lebih dari satu instance) tetapi Redis belum dikonfigurasi: set REDIS_ENABLED=true dan REDIS_URL agar rate limiter dipakai bersama. Tanpa itu tiap instance menghitung sendiri dan setiap batas menjadi ${instanceCount} kali lipat (ADR-0066).`
+      `APP_INSTANCE_COUNT x APP_PROCESS_COUNT = ${instanceCount} (lebih dari satu instance efektif) tetapi Redis belum dikonfigurasi: set REDIS_ENABLED=true dan REDIS_URL agar rate limiter dipakai bersama. Tanpa itu tiap instance/proses menghitung sendiri dan setiap batas menjadi ${instanceCount} kali lipat (ADR-0066, ADR-0172).`
     );
+  }
+
+  // Kunci hash IP (#1577, ADR-0172 Keputusan 3.2): tanpa `AUTH_IP_HASH_SECRET`
+  // (atau berisi placeholder) tiap proses membangkitkan kunci efemeralnya
+  // sendiri (`client-fingerprint.ts`), sehingga `ipHash` yang sama berbeda di
+  // tiap instance/proses. Dengan lebih dari satu instance efektif itu
+  // gagal-tertutup; satu instance tetap seperti sebelumnya (hanya peringatan
+  // runtime).
+  if (instanceCount > 1) {
+    const ipHashSecret = (env.AUTH_IP_HASH_SECRET ?? "").trim();
+
+    if (
+      ipHashSecret === "" ||
+      PLACEHOLDER_SECRETS.has(ipHashSecret.toLowerCase())
+    ) {
+      problems.push(
+        `APP_INSTANCE_COUNT x APP_PROCESS_COUNT = ${instanceCount} (lebih dari satu instance efektif) tetapi AUTH_IP_HASH_SECRET kosong/placeholder: tiap proses memakai kunci hash IP acaknya sendiri sehingga ipHash tidak sebanding antar instance. Set nilai rahasia yang sama untuk semua instance (#1577, ADR-0172).`
+      );
+    }
+  }
+
+  // Secret token timing komentar (#1578, ADR-0172 Keputusan 3.2): tanpa
+  // `COMMENTS_TIMING_SECRET` (atau placeholder, himpunan yang sama dengan
+  // `timing-token.ts`) tiap proses menandatangani token dengan kunci acaknya
+  // sendiri, jadi token dari satu proses ditolak proses lain. Gagal-tertutup
+  // bila instance efektif > 1; satu instance tetap seperti sebelumnya.
+  if (instanceCount > 1) {
+    const timingSecret = (env.COMMENTS_TIMING_SECRET ?? "")
+      .trim()
+      .toLowerCase();
+
+    if (
+      timingSecret === "" ||
+      PLACEHOLDER_SECRETS.has(timingSecret) ||
+      timingSecret === "replace-me"
+    ) {
+      problems.push(
+        `APP_INSTANCE_COUNT x APP_PROCESS_COUNT = ${instanceCount} (lebih dari satu instance efektif) tetapi COMMENTS_TIMING_SECRET kosong/placeholder: tiap proses menandatangani token timing komentar dengan kunci acaknya sendiri sehingga token dari satu proses ditolak proses lain. Set nilai rahasia yang sama untuk semua instance (#1578, ADR-0172).`
+      );
+    }
   }
 
   // `TRUSTED_PROXY_HOP_COUNT` hanya berarti bila headernya dipercaya sama
@@ -1900,6 +1286,17 @@ export function validateEnv(env: EnvBag): string[] {
     problems.push(
       "TRUSTED_PROXY_HOP_COUNT diset tetapi TRUSTED_PROXY_ENABLED bukan `true` — X-Forwarded-For tidak dibaca sama sekali, jadi nilainya tidak berpengaruh."
     );
+  }
+
+  // Issue #1449 — the payroll DPIA-addendum gate. Shape only here (this
+  // function is pure); the artifact itself is verified by `main` below and by
+  // `security:readiness`. Unset is valid (payroll off); HALF set is not.
+  const addendum = readPayrollAddendumFromEnv(env);
+
+  if (!addendum.ok && addendum.configured) {
+    for (const problem of addendum.problems) {
+      problems.push(`Payroll DPIA addendum: ${problem}`);
+    }
   }
 
   return problems;
@@ -1921,6 +1318,13 @@ if (import.meta.main) {
   }
 
   const problems = validateEnv(env);
+
+  // The addendum artifact is read from the checkout, which `validateEnv` (pure)
+  // cannot do. Only when the shape is already valid: otherwise the shape
+  // problems above are the whole story.
+  if (readPayrollAddendumFromEnv(env).ok) {
+    problems.push(...(await checkPayrollAddendumArtifact(env)).problems);
+  }
 
   for (const warning of collectEnvWarnings(env)) {
     console.warn(`  ! PERINGATAN: ${warning}`);

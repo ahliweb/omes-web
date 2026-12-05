@@ -6,7 +6,7 @@ readable and runnable. See
 for why encryption is `age`, why the manifest is HMAC-SHA256, and what was
 rejected. Every script is plain Bash (AGENTS.md rule 11 exempts OS-level
 `pg_dump`/`pg_restore` wrappers — see each script's own header comment) and
-runs inside a `postgres:18.6`-based image, version-matched to the server.
+runs inside a `postgres:18.7`-based image, version-matched to the server.
 
 | Script                | Job                                                                                                                                                                                          |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -102,6 +102,28 @@ Unchanged from before ADR-0123: a plain `--format=custom` dump plus a
    BACKUP_HMAC_KEY_FILE=/etc/awcms-backup/hmac.key \
    ./restore-postgres.sh /var/backups/awcms/awcms_<db>_<ts>.dump.age --target=<dbname> --yes
    ```
+
+6. **After any restore into a live target, or a point-in-time recovery: both
+   steps below, before the application serves traffic again.**
+
+   The ABAC policy cache (`policy-cache.ts`, Issue #1482) trusts a per-tenant
+   version written from `awcms_abac_policy_version_seq`. A restore rewinds that
+   sequence, so the next policy write can reissue a version that a process
+   still running from BEFORE the restore has cached against a different policy
+   set — and that process keeps serving the old decisions (a stale allow) until
+   the cache's five-minute age bound expires. Remove the collision instead of
+   waiting for the bound:
+
+   ```bash
+   # a) Move the version sequence far past anything issued before the restore.
+   psql "<owner-role-url>" -c \
+     "SELECT setval('awcms_abac_policy_version_seq', (SELECT last_value FROM awcms_abac_policy_version_seq) + 1000000)"
+   ```
+
+   b) Restart **every** application process and replica (web and jobs), so no
+   in-memory cache survives from before the restore. Either step alone closes
+   the gap; do both. The same applies if anyone ever truncates
+   `awcms_abac_policy_versions` by hand.
 
 ## What "authenticated" actually buys you
 

@@ -32,6 +32,12 @@
  * until #546 built it, which is why those two keys are no longer on this list.
  */
 export const NOT_YET_SCREENED: readonly string[] = [
+  // push_delivery (1) — Issue #1597, ADR-0178: the live `push.delivery.progress`
+  // topic is enforced by `GET /api/v1/push/progress` and its stream; no screen
+  // consumes it yet (like the inbox topic, "low priority until an admin screen
+  // needs it").
+  "push_delivery.progress.read",
+
   // tenant_admin (2) — ADR-0073. Suspension is ENFORCED as of Issue #429; what
   // is missing is the button. `/admin/tenants` already lists every tenant with
   // its status, so this is a screen edit, not a new surface — deliberately not
@@ -49,22 +55,15 @@ export const NOT_YET_SCREENED: readonly string[] = [
   "blog_content.internal_links.preview",
   "blog_content.internal_links.read",
 
-  // comments (3)
-  "comments.moderation.delete",
-  "comments.settings.read",
-  "comments.settings.update",
+  // comments (3) and form_drafts (2) — moved onto their own descriptors
+  // (`screensPending`, Issue #1463); this gate reads both sources.
 
-  // email (6)
+  // email (4) — `email.message.read` and `.cancel` left this list in Issue
+  // #1162, when `/admin/email-queue` landed.
   "email.announcement.create",
-  "email.message.cancel",
-  "email.message.read",
   "email.template.delete",
   "email.template.restore",
   "email.template.update",
-
-  // form_drafts (2)
-  "form_drafts.draft.create",
-  "form_drafts.draft.update",
 
   // identity_access (3)
   "identity_access.sso_providers.create",
@@ -268,13 +267,6 @@ export const NOT_YET_SCREENED: readonly string[] = [
   // one-time token display has the same WCAG contract as the website source
   // token); until then they are reachable only through the API.
   "channel_accounts.webhooks.configure",
-  // channel_accounts platform claim release (1) — Issue #1215, ADR-0170 option
-  // C. API-first: a PLATFORM-scoped dispute action (ADR-0053) the operator takes
-  // after verifying the real owner out of band. Its screen is a platform page
-  // (find the holder, state the reason, step up, confirm) and is the recorded
-  // follow-up; until then it is reachable only through
-  // `POST /api/v1/channel-accounts/claims/release`.
-  "channel_accounts.account_claims.revoke",
   "whatsapp_delivery.meta_signals.configure",
   "whatsapp_delivery.meta_templates.configure",
   "whatsapp_delivery.meta_templates.read",
@@ -283,13 +275,6 @@ export const NOT_YET_SCREENED: readonly string[] = [
   // which claims BOTH keys (`sender_policy.configure` for the action,
   // `senders.read` for the "is this the default" readout and queue impact) and
   // so they leave this ledger. `/admin/whatsapp` stays gated on `messages.read`.
-  // website_engagement (1) — ADR-0155 / Issue #1153. `/admin/website-engagement`
-  // (and its `/{id}` and `/sources`) claim `sources.read`, `sources.manage`
-  // (revoke), `submissions.read` and `submissions.withdraw`, so those four left
-  // this ledger. What remains is the audited REVEAL of a submission's decrypted
-  // contact details: it needs its own screen contract (a deliberate, per-row,
-  // audited POST that renders personal data once), and is API-only until then.
-  "website_engagement.submissions.reveal",
   // social_publishing (9) — ADR-0157 / Issue #1145. API-first and
   // `experimental`: the operator screen (the publication list with its derived
   // status, the per-account job table where a partial failure is read, the
@@ -308,22 +293,13 @@ export const NOT_YET_SCREENED: readonly string[] = [
   "social_publishing.rules.configure",
   "social_publishing.rules.read",
   "social_publishing.settings.configure",
-  // crm_leads (7) — ADR-0153 / Issue #1166. The lead list, the lead detail
-  // (move, assign) and the settings (tenant switch, catalogue view) are
-  // screened and claim `leads.read`, `leads.assign`, `stages.update` and
-  // `pipelines.configure`. The seven below have an endpoint and NO control yet:
-  // creating or editing a lead (contact points), merge review with undo,
-  // recording or reversing a conversion, soft delete and restore. Each is a
-  // form or a review flow of its own; the follow-up that screens one removes
-  // its key here in the same change. SYSTEM admin, built here.
-  "crm_leads.conversions.approve",
-  "crm_leads.leads.create",
-  "crm_leads.leads.delete",
-  "crm_leads.leads.restore",
-  "crm_leads.leads.update",
-  "crm_leads.manual_conversions.create",
-  "crm_leads.merges.manage",
-
+  // crm_leads.contact_links (3) — Issue #1500. API-first: the shared contact
+  // link evidence is recorded and revoked through the API; its screen (an
+  // evidence list on the lead detail) is the recorded follow-up. SYSTEM admin,
+  // built here.
+  "crm_leads.contact_links.create",
+  "crm_leads.contact_links.read",
+  "crm_leads.contact_links.revoke",
   // email sender routing — Issue #1160, ADR-0151 section 2. The operator
   // screen is `/admin/email-senders` (Issue #1162), which claims
   // `email.senders.read` and `email.sender_policy.configure`. Only
@@ -342,21 +318,5 @@ export const NOT_YET_SCREENED: readonly string[] = [
   "telegram_engagement.bots.read",
   "telegram_engagement.contacts.delete",
   "telegram_engagement.contacts.read",
-  "telegram_engagement.messages.create",
-
-  // email Mailketing webhook (3) — Issue #1161, ADR-0151 section 5. API-first:
-  // the callback URL management and the quarantine review queue ("provider-
-  // reported, unauthenticated") belong to the email admin UI of Issue #1162,
-  // which claims these keys and removes them from this ledger in that change.
-  "email.provider_events.approve",
-  "email.webhook.configure",
-  "email.webhook.read",
-
-  // omnichannel_inbox live counts (1) — Issue #1171, ADR-0154 task 3. API-first:
-  // `GET /api/v1/omnichannel-inbox/progress` (snapshot) and `.../progress/stream`
-  // (SSE) exist and are tested; the inbox pages render on the server and poll
-  // nothing, so a live-counts panel on `/admin/omnichannel-inbox` (reusing
-  // `delivery-progress-client.ts`) is the recorded follow-up. It claims this key
-  // and removes it from this ledger in that change.
-  "omnichannel_inbox.status.read"
+  "telegram_engagement.messages.create"
 ];

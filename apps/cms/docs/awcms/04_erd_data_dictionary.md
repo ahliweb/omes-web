@@ -164,9 +164,21 @@ Constraint: partial unique `(principal_id, factor_type) WHERE status <> 'disable
 
 ### `awcms_principal_mfa_recovery_codes`
 
-**Implemented** (`sql/114`, ADR-0087). Single-use backup codes belonging to the principal, the same sha256 construction as `sql/024`. Important columns: `principal_id`, `factor_id` (cascades from the factor), `code_hash`, `used_at`.
+**Implemented** (`sql/114`, ADR-0087). Single-use backup codes belonging to the principal, the same sha256 construction as `sql/024`. Important columns: `principal_id`, `code_hash`, `used_at`. Since `sql/442` (ADR-0168 A1) the codes are independent of factor type: `factor_id` and its `ON DELETE CASCADE` are gone, a code is spendable while the principal has any active factor, and the set is replaced on first-factor enrolment and on regenerate, deleted only when no factor is left.
 
 Constraint: unique `(principal_id, code_hash)` — **not** a global `code_hash`, because a 40-bit collision between two unrelated humans would surface as 23505 → 500, and that error is itself a faint cross-account signal.
+
+### `awcms_principal_passkeys`
+
+**Implemented, no caller yet** (`sql/472`, [ADR-0168](../adr/0168-passkeys-webauthn-are-a-principal-owned-phishing-resistant-factor-that-yields-aal2-with-self-implemented-attestation-none-verification.md) slice S2b). A passkey (WebAuthn credential) belongs to the **human**, like the MFA factor above. **GLOBAL — no `tenant_id`, no RLS**, on the same four substitute controls; `awcms_app` holds `SELECT` and column-level `INSERT`/`UPDATE` only, no `DELETE`.
+
+Important columns: `principal_id`, `credential_id` (globally unique, revoked rows included), `public_key` (COSE, never returned by an API), `cose_alg` (−7/−8/−257), `sign_count`, `backup_eligible`/`backup_state`, `rp_id`, `label`, `gate_eligible_at` (recovery cool-down, A2), `revoked_at`/`revoked_reason`, `clone_suspected_at`, `disabled_by_tenant_id`.
+
+Guard trigger: `sign_count` never goes down, `gate_eligible_at` is only extended, a clone suspicion is never cleared, a revoked row is frozen, stamps come from the database clock.
+
+### `awcms_passkey_challenges`
+
+**Implemented, no caller yet** (`sql/472`, ADR-0168 S2b). One passkey ceremony attempt in one tenant: **tenant-scoped, FORCE RLS**. Important columns: `identity_id`, `session_id`, `mfa_challenge_id`, `purpose` (`register`/`authenticate`/`step_up`), `challenge_hash` (SHA-256, 32 bytes, unique), `expires_at` (at most 15 minutes after `created_at`), `consumed_at`. Single-use and otherwise immutable (guard trigger); purged by the data-lifecycle engine on `expires_at`.
 
 ### `awcms_identity_mfa_factors` / `awcms_identity_mfa_recovery_codes`
 

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](AGENTS.md)
 
-<!-- i18n-source-hash: sha256:df482b1506155ccb3c56744e1a8ce06fc5f8068014c182ae257b9c3fe7ca2530 -->
+<!-- i18n-source-hash: sha256:395ca77c528809524476fdd62c2b4adc85395d624a924dfb3d50bd3e2d947800 -->
 
 # AGENTS.md — kontrak kerja omes-web
 

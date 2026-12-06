@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](PROJECT_STATE.md)
 
-<!-- i18n-source-hash: sha256:d7b8b05636be48b0bc6b5a69395f6b9cf93c3c9d21ddc3dd22ac63e85100043b -->
+<!-- i18n-source-hash: sha256:533249da44482b60dbf0a27da6f19818c9566a4ecc124af40bf3861be30d780d -->
 
 # AWCMS — Project State & Continuation
 
@@ -139,7 +139,7 @@ Model tata kelola dipakai-langsung/tanpa-repo-turunan (ADR-0034 §2/§3) **tidak
 | Migrasi                            | **328** (`sql/001`–`936`)                                                                                                           | `ls sql/`                                                                               |
 | ADR                                | **0000**–**0172** (`0000` = template; status ADR tertinggi: **Accepted**)                                                           | `ls docs/adr/`                                                                          |
 | Layar admin                        | **114** berkas `.astro` di `src/pages/admin/`; **2 dari 41** modul tanpa `navigation:` (`social-publishing`, `telegram-engagement`) | `find src/pages/admin -name '*.astro'`, `grep -L 'navigation:' src/modules/*/module.ts` |
-| Berkas `.astro`                    | **137** (79.381 baris) — soal typecheck lihat §6                                                                                    | `find src -name '*.astro'`                                                              |
+| Berkas `.astro`                    | **137** (79.371 baris) — soal typecheck lihat §6                                                                                    | `find src -name '*.astro'`                                                              |
 | Gerbang                            | **74** di rantai `bun run check`                                                                                                    | `scripts.check` di `package.json`, dipisah pada `&&`                                    |
 | Kontrak                            | OpenAPI modular per-modul + AsyncAPI; `MODULE_CONTRACT_VERSION` **4.9.0**                                                           | `openapi/`, `asyncapi/`, `_shared/module-contract.ts`                                   |
 

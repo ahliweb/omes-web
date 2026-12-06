@@ -38,7 +38,7 @@
  * Exit code 1 on: a license outside the allow-list, a package whose license
  * cannot be read, an exception that matches nothing, or an expired exception.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -141,6 +141,102 @@ export function parseRootDependencies(text: string): string[] {
   }
 
   return [...names].sort();
+}
+
+/**
+ * Downstream divergence (omes-web, see AGENTS.md "Known local divergences"):
+ * the dependencies of EVERY workspace member of a multi-workspace `bun.lock`,
+ * not only of the root `workspaces[""]` entry. In a workspace lock the root
+ * entry has no dependencies, so reachability from it alone marks nothing as
+ * required and the gate passes while reading no license at all.
+ *
+ * A dependency a member pins differently from the hoisted copy is keyed
+ * `<member name>/<dependency>` in the lock; that key is returned instead of the
+ * bare name, so `resolveDependencyKey("", name, keys)` finds the right entry.
+ */
+export function parseWorkspaceDependencies(text: string): string[] {
+  const parsed = parseJsonc(text) as {
+    workspaces?: Record<string, Record<string, unknown>>;
+    packages?: Record<string, unknown>;
+  };
+  const keys = new Set(Object.keys(parsed.packages ?? {}));
+  const names = new Set<string>();
+
+  for (const [location, member] of Object.entries(parsed.workspaces ?? {})) {
+    if (location === "") {
+      continue;
+    }
+
+    const memberName = typeof member.name === "string" ? member.name : null;
+
+    for (const field of [
+      "dependencies",
+      "devDependencies",
+      "optionalDependencies",
+      "peerDependencies"
+    ]) {
+      const group = member[field];
+
+      if (!group || typeof group !== "object") {
+        continue;
+      }
+
+      for (const dependency of Object.keys(group)) {
+        const scoped = memberName ? `${memberName}/${dependency}` : null;
+
+        names.add(scoped !== null && keys.has(scoped) ? scoped : dependency);
+      }
+    }
+  }
+
+  return [...names].sort();
+}
+
+/**
+ * Downstream divergence (omes-web): reads `package.json` from Bun's ISOLATED
+ * linker layout, `node_modules/.bun/<name>@<version>[+<hash>]/node_modules/<name>`
+ * (a scope's `/` is spelled `+`). The hoisted layout the rest of this script
+ * assumes (`node_modules/<name>`, nested per lock key) does not exist there:
+ * only direct dependencies are linked at the top, so every transitive package
+ * read as "not found" and the gate failed on a clean install.
+ *
+ * Returns `null` when the root has no `node_modules/.bun` (a hoisted install),
+ * so the caller keeps using the install-path reader.
+ */
+export function isolatedStoreReader(
+  root: string
+):
+  ((pkg: Pick<LockPackage, "name" | "version">) => unknown | undefined) | null {
+  const store = path.join(root, "node_modules", ".bun");
+
+  if (!existsSync(store)) {
+    return null;
+  }
+
+  const entries = readdirSync(store);
+
+  return (pkg) => {
+    const prefix = `${pkg.name.replace("/", "+")}@${pkg.version}`;
+    const entry = entries.find(
+      (name) => name === prefix || name.startsWith(`${prefix}+`)
+    );
+
+    if (entry === undefined) {
+      return undefined;
+    }
+
+    const file = path.join(
+      store,
+      entry,
+      "node_modules",
+      pkg.name,
+      "package.json"
+    );
+
+    return existsSync(file)
+      ? (JSON.parse(readFileSync(file, "utf8")) as unknown)
+      : undefined;
+  };
 }
 
 export function parseBunLock(text: string): LockPackage[] {
@@ -510,6 +606,8 @@ export function evaluateLicenses(input: {
   /** Root workspace dependency names (see `parseRootDependencies`). */
   rootDependencies: readonly string[];
   readPackageJson: (installPath: string) => unknown | undefined;
+  /** Downstream: when set, replaces `readPackageJson` (isolated linker layout). */
+  readPackage?: (pkg: LockPackage) => unknown | undefined;
   allowed: readonly string[];
   exceptions: readonly LicenseException[];
   today: string;
@@ -524,7 +622,9 @@ export function evaluateLicenses(input: {
   const required = requiredReachable(input.packages, input.rootDependencies);
 
   for (const pkg of input.packages) {
-    const packageJson = input.readPackageJson(installPathOf(pkg.key));
+    const packageJson = input.readPackage
+      ? input.readPackage(pkg)
+      : input.readPackageJson(installPathOf(pkg.key));
     const installed = packageJson !== undefined;
     const license = installed ? declaredLicense(packageJson) : null;
 
@@ -875,13 +975,25 @@ async function main(): Promise<void> {
   }
 
   const lockText = readFileSync(lockPath, "utf8");
-  const packages = parseBunLock(lockText);
+  // Workspace members are this repository's own code, not third-party
+  // dependencies: their `workspace:` identifiers carry no license to audit.
+  const packages = parseBunLock(lockText).filter(
+    (pkg) => !pkg.version.startsWith("workspace:")
+  );
+  const rootDependencies = [
+    ...new Set([
+      ...parseRootDependencies(lockText),
+      ...parseWorkspaceDependencies(lockText)
+    ])
+  ].sort();
+  const readIsolated = isolatedStoreReader(root);
   const { allowed, exceptions } = await loadPolicy(argValue(args, "--policy"));
   const generatedAt = new Date().toISOString();
 
   const report = evaluateLicenses({
     packages,
-    rootDependencies: parseRootDependencies(lockText),
+    rootDependencies,
+    readPackage: readIsolated ?? undefined,
     readPackageJson: (installPath) => {
       const file = path.join(root, installPath, "package.json");
 
@@ -911,7 +1023,7 @@ async function main(): Promise<void> {
             name: rootPackage.name ?? "workspace",
             version: rootPackage.version ?? "0.0.0"
           },
-          rootDependencies: parseRootDependencies(lockText),
+          rootDependencies,
           components: report.components,
           generatedAt
         }),

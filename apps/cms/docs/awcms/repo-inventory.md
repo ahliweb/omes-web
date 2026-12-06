@@ -8,11 +8,11 @@
 | Aspect                              | Value |
 | ----------------------------------- | ----- |
 | Registered modules                  | 41    |
-| Migrations                          | 327   |
+| Migrations                          | 328   |
 | `awcms_*` tables                    | 316   |
 | Tables with `FORCE` RLS             | 297   |
 | RLS-free tables (global, by design) | 19    |
-| Test files                          | 974   |
+| Test files                          | 975   |
 | Route files                         | 808   |
 | ADR                                 | 346   |
 
@@ -393,6 +393,7 @@
 | 325 | `sql/933_awcms_commerce_reporting_projections_schema.sql`                   |
 | 326 | `sql/934_awcms_commerce_payment_events_amount_mismatch.sql`                 |
 | 327 | `sql/935_awcms_commerce_lifecycle_surrogate_ids.sql`                        |
+| 328 | `sql/936_awcms_commerce_campaign_email_worker_category.sql`                 |
 
 ### Tables & Row-Level Security
 
@@ -719,7 +720,7 @@
 
 | Directory     | Test files |
 | ------------- | ---------- |
-| `(root)`      | 714        |
+| `(root)`      | 715        |
 | `e2e`         | 33         |
 | `integration` | 225        |
 | `unit`        | 2          |

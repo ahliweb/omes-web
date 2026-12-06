@@ -242,6 +242,7 @@ jobs:
       # install runs once, at the root, for the whole workspace"), not a
       # second install.
       - name: Install dependencies
+        id: install
         run: bun install --frozen-lockfile
 
       # Mirrors apps/cms's own `quality` job exactly: `DATABASE_URL` is
@@ -257,15 +258,29 @@ jobs:
       # Output is duplicated to a log file (`tee`) so the next step can read
       # its own before/after skip count into the job summary without
       # re-running the whole gate chain a second time just to see the number.
+      #
+      # `set -o pipefail` is load-bearing. GitHub's default `run` shell is
+      # `bash -e {0}`, WITHOUT pipefail, so a pipeline's status is `tee`'s
+      # (always 0) and a failing `bun run check` left this job green — main
+      # run 46252021995 went green with `repo:inventory:check` FAILED and
+      # typecheck, `bun run test` and `build` never reached. Any step that
+      # pipes a gate through `tee` must keep this line.
       - name: apps/cms full quality gate (DATABASE_URL empty — DB-gated suites skip)
         run: |
+          set -o pipefail
           cd apps/cms
           DATABASE_URL="" bun run check 2>&1 | tee /tmp/check-cms-quality.log
 
+      # The three steps below carry `if: !cancelled() && install succeeded` so
+      # that ONE run reports both the quality-gate failures and the DB-gated
+      # integration failures instead of stopping at the first red step; the
+      # job is still red when any of them fails.
       - name: Assemble DATABASE_URL for this job's Postgres
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: echo "DATABASE_URL=postgres://awcms:awcms_ci_password@127.0.0.1:5432/awcms" >> "$GITHUB_ENV"
 
       - name: Migrate apps/cms against this job's Postgres
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun run db:migrate:cms
 
       # Scoped to `tests/integration/` — the harness-based suite, purpose-built
@@ -282,7 +297,9 @@ jobs:
       # 5000ms per-hook default — see apps/cms's own CI comment on the
       # identical step for the measured cost this headroom covers.
       - name: Run DB-gated integration tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
+          set -o pipefail
           cd apps/cms
           bun test tests/integration/ --timeout 60000 2>&1 | tee /tmp/check-cms-integration.log
 
@@ -293,6 +310,17 @@ jobs:
       - name: Job summary — DB-gated skip count before/after
         if: always()
         run: |
+          # With the gate steps now failing honestly, an earlier step can end
+          # the job before the integration log exists; say so instead of
+          # printing a misleading "0 → 0" skip comparison.
+          if [ ! -f /tmp/check-cms-quality.log ] || [ ! -f /tmp/check-cms-integration.log ]; then
+            {
+              echo "### check-cms — DB-gated skip count"
+              echo ""
+              echo "- Not computed: an earlier step failed before both logs were written."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           before="$(grep -oE '[0-9]+ skip$' /tmp/check-cms-quality.log | tail -1 | grep -oE '^[0-9]+' || echo 0)"
           after="$(grep -oE '[0-9]+ skip$' /tmp/check-cms-integration.log | tail -1 | grep -oE '^[0-9]+' || echo 0)"
           {

@@ -752,6 +752,7 @@ const paymentLabels: Record<string, string> = {
   import {
     lockElement,
     messageBox,
+    onSubmit,
     sendJsonForData
   } from "../../lib/ui/admin-form-client";
 
@@ -1094,8 +1095,7 @@ const paymentLabels: Record<string, string> = {
     receiptWrapper.scrollIntoView({ block: "start" });
   }
 
-  checkoutForm?.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  onSubmit("pos-checkout-form", async ({ data }) => {
     saleError.clear();
 
     if (cart.length === 0) {
@@ -1105,7 +1105,6 @@ const paymentLabels: Record<string, string> = {
     const submit = el<HTMLButtonElement>("pos-submit");
     if (!submit) return;
 
-    const data = new FormData(checkoutForm);
     const method = String(data.get("method") ?? "cash");
     const tendered = String(data.get("amountTendered") ?? "").trim();
     const name = String(data.get("name") ?? "").trim();
@@ -1161,7 +1160,7 @@ const paymentLabels: Record<string, string> = {
       renderReceipt(order);
       cart.length = 0;
       renderCart();
-      checkoutForm.reset();
+      checkoutForm?.reset();
       syncPaymentFields();
     } finally {
       unlock();

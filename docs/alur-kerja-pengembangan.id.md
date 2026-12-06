@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](alur-kerja-pengembangan.md)
 
-<!-- i18n-source-hash: sha256:c96d5feb55586479d0010642bcbe52c8f7c461de9b05b777506e6fb859225ef7 -->
+<!-- i18n-source-hash: sha256:5bca723ed54ee7b13fb45c1cd7b346724e225b24e7e397bc76989b64a3d87286 -->
 
 # Alur kerja pengembangan
 
@@ -112,13 +112,15 @@ Mendorong (push) tag itulah yang benar-benar mempublikasikannya (issue #181). [`
 
 **`check`** (`name: Check`, `timeout-minutes: 15`) berjalan pada setiap push ke `main`, setiap pull request, dan dispatch manual, tidak butuh build, tidak butuh `apps/cms` hidup, dan tidak butuh basis data. Sejak increment 6 (issue #137, [ADR-0018 D7](adr/0018-awcms-one-is-a-template-with-build-profiles-and-an-idempotent-init.id.md)), ia adalah **matriks 3-leg** (`strategy.matrix.profile: [toko, berita, landing]`, `fail-fast: false`) — GitHub menampilkan tiap leg sebagai `Check (toko)`, `Check (berita)`, `Check (landing)`. Setiap leg menjalankan `bun run check:lockfile`, `bun install --frozen-lockfile`, lalu `SITE_PROFILE=<leg> bun run check` (type-check storefront yang mencakup `src/profil/**` tanpa memandang group mana yang aktif) dan `cd apps/storefront && SITE_PROFILE=<leg> bun test tests/profil-build-smoke.test.ts tests/profil-routes.test.ts` — build milik leg itu sendiri terhadap stub CMS, membuktikan group halaman yang dikecualikan sungguh-sungguh absen dari `dist/` dan sitemap. `bun test` root, `audit:dokumen`, `audit:translation`, `audit:graf`, `audit:rilis`, dan `bun audit --audit-level=low` tidak bergantung pada profil, jadi ia berjalan **sekali saja, di leg `toko`** (`if: matrix.profile == 'toko'`), tanpa `SITE_PROFILE` diatur — di langkah itu, `profil-build-smoke` sendiri membangun ketiga profil, jadi leg `toko` sendiri sudah membuktikan seluruh matriks. Tidak ada apa pun di job ini yang membangun image container atau men-deploy apa pun.
 
-**`check-cms`** (`name: check-cms`, `needs: check`, `timeout-minutes: 60`) berjalan terhadap container layanan `postgres:18.7` nyata (`POSTGRES_USER=awcms`, `POSTGRES_DB=awcms`, port 5432, health-checked dengan `pg_isready`):
+**`check-cms`** (`name: check-cms`, `needs: check`, `timeout-minutes: 60`) berjalan terhadap container layanan `postgres:18.6` nyata (`POSTGRES_USER=awcms`, `POSTGRES_DB=awcms`, port 5432, health-checked dengan `pg_isready`):
 
 1. `bun install --frozen-lockfile` di root.
 2. `cd apps/cms && DATABASE_URL="" bun run check` — rantai penuh ~53 langkah (lint, docs/i18n, setiap gate registry/konsistensi, typecheck, `bun test` dengan setiap suite ber-gate-DB skip bersih, `bun run build`).
 3. `DATABASE_URL=postgres://awcms:awcms_ci_password@127.0.0.1:5432/awcms` ditulis ke `$GITHUB_ENV`, lalu `bun run db:migrate:cms` menerapkan setiap migrasi ke basis data layanan yang segar.
 4. `cd apps/cms && bun test tests/integration/ --timeout 60000` — suite integrasi ber-gate-DB, kini benar-benar berjalan (lebih dari 670 tes per PR orders/customers).
 5. Langkah job-summary (`if: always()`) meng-grep jumlah `N skip` dari kedua berkas log dan melaporkan jumlah skip ber-gate-DB sebelum/sesudah, sehingga reviewer bisa melihat suite itu benar-benar berjalan, bukan diam-diam skip dua kali.
+
+**Langkah 2 dan 4 mem-pipe gate lewat `tee` sehingga diawali `set -o pipefail`.** Shell `run` bawaan GitHub adalah `bash -e {0}` tanpa pipefail, jadi status pipeline adalah status `tee` (selalu 0): sebelum diperbaiki, `check-cms` tetap hijau padahal `bun run check` gagal (run main 46252021995 — `repo:inventory:check` gagal, sedangkan typecheck, `bun run test`, dan `build` tidak pernah berjalan). Setiap langkah yang mem-pipe gate lewat `tee` mempertahankan baris itu; langkah job-summary mencetak "tidak dihitung" bila langkah sebelumnya mengakhiri job sebelum kedua berkas log ada. Langkah 3 dan 4 (`DATABASE_URL`, migrate, dan tes integrasi) berjalan dengan `if: !cancelled() && install berhasil`, sehingga satu run melaporkan kegagalan quality-gate DAN kegagalan tes integrasi ber-gate-DB, bukan berhenti di langkah merah pertama; job tetap merah bila salah satunya gagal.
 
 Ketiga leg `Check` dan `check-cms` semuanya status check wajib di `main` (lihat "Branch protection pada `main`" di atas) — ini menutup celah yang dideskripsikan draf dokumen ini sebelumnya: rantai gate `apps/cms` sendiri, dan cakupan RLS/basis datanya, berjalan di CI repositori INI sendiri pada setiap PR, tidak hanya lokal.
 

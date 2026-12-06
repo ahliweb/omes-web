@@ -68,6 +68,11 @@ export const PROVIDER_HOSTS: readonly string[] = [
   "open.tiktokapis.com",
   "business-api.tiktok.com",
   "api.fonnte.com",
+  "app.midtrans.com",
+  "app.sandbox.midtrans.com",
+  "api.midtrans.com",
+  "api.sandbox.midtrans.com",
+  "rajaongkir.komerce.id",
   "api.starsender.online",
   "api.cloudflare.com",
   "challenges.cloudflare.com",
@@ -235,14 +240,21 @@ export const PROVIDER_REGISTER: readonly ProviderEntry[] = [
       {
         file: "src/modules/whatsapp-delivery/infrastructure/fonnte-provider.ts",
         literal: 'FONNTE_SEND_URL = "https://api.fonnte.com/send"'
+      },
+      {
+        file: "src/modules/commerce/infrastructure/fonnte-provider.ts",
+        literal: 'DEFAULT_BASE_URL = "https://api.fonnte.com"'
       }
     ],
-    files: ["src/modules/whatsapp-delivery/infrastructure/fonnte-provider.ts"],
+    files: [
+      "src/modules/commerce/infrastructure/fonnte-provider.ts",
+      "src/modules/whatsapp-delivery/infrastructure/fonnte-provider.ts"
+    ],
     recordedOn: "2026-11-14",
     lastReview: null,
     maxAgeDays: 90,
     owner: "maintainer",
-    note: "Unofficial gateway with no dated changelog; compare its docs with the adapter at each review."
+    note: "Unofficial gateway with no dated changelog; compare its docs with the adapter at each review. Two adapters call it: the whatsapp-delivery module's and the commerce module's own (omes-web divergence, the commerce module is not upstream's); review both against the same docs."
   },
   {
     id: "starsender-whatsapp",
@@ -351,6 +363,82 @@ export const PROVIDER_REGISTER: readonly ProviderEntry[] = [
     maxAgeDays: 150,
     owner: "maintainer",
     note: "GitHub supports an old API version for at least 24 months after a new one; the review is whether 2022-11-28 is still listed as supported."
+  },
+  {
+    id: "commerce-meta-whatsapp",
+    hosts: ["graph.facebook.com"],
+    provider: "Meta WhatsApp Business Cloud API (commerce module)",
+    surface:
+      "Commerce order-notification send (`POST /{phone-number-id}/messages`); the commerce module's own adapter, separate from the whatsapp-delivery module's",
+    status: "active",
+    usedVersion: "Graph API v20.0 (adapter default, pinned in code)",
+    changelogUrl:
+      "https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog",
+    pins: [
+      {
+        file: "src/modules/commerce/infrastructure/meta-whatsapp-provider.ts",
+        literal: 'DEFAULT_BASE_URL = "https://graph.facebook.com/v20.0"'
+      }
+    ],
+    files: ["src/modules/commerce/infrastructure/meta-whatsapp-provider.ts"],
+    recordedOn: "2026-12-06",
+    lastReview: null,
+    maxAgeDays: 90,
+    owner: "maintainer",
+    note: "Meta's versions page (https://developers.facebook.com/docs/graph-api/guides/versioning) lists Graph v20.0 as expiring 24 September 2026, which is before this entry was recorded: Meta upgrades calls to an expired version to the oldest one still available, so the first review should decide the target version, not only confirm the pin. The whatsapp-delivery entry above pins v21.0 and the Facebook Pages entry v27.0."
+  },
+  {
+    id: "commerce-midtrans",
+    hosts: [
+      "app.midtrans.com",
+      "app.sandbox.midtrans.com",
+      "api.midtrans.com",
+      "api.sandbox.midtrans.com"
+    ],
+    provider: "Midtrans",
+    surface:
+      "Snap transaction create (`POST /snap/v1/transactions`) and transaction status (`GET /v2/{orderId}/status`), legacy server-key Core API",
+    status: "active",
+    usedVersion: "Snap v1 and Core API v2 (legacy, server-key authentication)",
+    changelogUrl: "https://docs.midtrans.com/reference/deployment",
+    pins: [
+      {
+        file: "src/modules/commerce/infrastructure/midtrans-provider.ts",
+        literal: 'SNAP_BASE_URL_PRODUCTION = "https://app.midtrans.com"'
+      },
+      {
+        file: "src/modules/commerce/infrastructure/midtrans-provider.ts",
+        literal: 'STATUS_BASE_URL_PRODUCTION = "https://api.midtrans.com"'
+      }
+    ],
+    files: ["src/modules/commerce/infrastructure/midtrans-provider.ts"],
+    recordedOn: "2026-12-06",
+    lastReview: null,
+    maxAgeDays: 90,
+    owner: "maintainer",
+    note: "Midtrans publishes dated notices on its Deployment Notice page (the changelog URL). Its documentation also describes a BI-SNAP-based Core API (Bank Indonesia's SNAP standard) that merchants are expected to move to; this adapter uses the legacy API (`api.midtrans.com`), so the first review should read that migration page (https://docs.midtrans.com/reference/moving-to-snap-based-core-api) and record whether and when legacy access ends."
+  },
+  {
+    id: "commerce-rajaongkir",
+    hosts: ["rajaongkir.komerce.id"],
+    provider: "RajaOngkir (Komerce)",
+    surface:
+      "Domestic destination search and shipping cost calculation (`/destination/domestic-destination`, `/calculate/domestic-cost`)",
+    status: "active",
+    usedVersion: "RajaOngkir API V2 on Komerce, base `/api/v1`",
+    changelogUrl: "https://bantuan.komerce.id/id/category/api-4n05kk/",
+    pins: [
+      {
+        file: "src/modules/commerce/infrastructure/rajaongkir-provider.ts",
+        literal: 'DEFAULT_BASE_URL = "https://rajaongkir.komerce.id/api/v1"'
+      }
+    ],
+    files: ["src/modules/commerce/infrastructure/rajaongkir-provider.ts"],
+    recordedOn: "2026-12-06",
+    lastReview: null,
+    maxAgeDays: 90,
+    owner: "maintainer",
+    note: "No dated changelog exists: the changelog URL is the Komerce help-center API category, where RajaOngkir announcements are posted (the V1 shutdown and the V2 migration were announced there). The API reference is https://komerceapi.readme.io/reference/rajaongkir-api; compare it with the adapter's header comment at each review."
   },
   {
     id: "tiktok-content-posting",

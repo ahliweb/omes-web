@@ -12033,6 +12033,7 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Approved.
@@ -12072,6 +12073,7 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Paid.
@@ -12111,6 +12113,7 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Voided.
@@ -12423,6 +12426,7 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Campaign moved to `cancelled`.
@@ -12498,6 +12502,7 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Campaign moved to `sending` (or `sent`, once every recipient row is dispatched).
@@ -13671,6 +13676,7 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "200":
           description: Checked (the session may or may not have changed status).
@@ -15368,6 +15374,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     post:
       operationId: createCommerceStorefrontAccountAddress
       tags:
@@ -15413,6 +15421,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/addresses/{id}:
     patch:
       operationId: updateCommerceStorefrontAccountAddress
@@ -15461,6 +15471,8 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteCommerceStorefrontAccountAddress
       tags:
@@ -15486,6 +15498,8 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/addresses/{id}/default:
     post:
       operationId: setDefaultCommerceStorefrontAccountAddress
@@ -15526,6 +15540,8 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/affiliate:
     get:
       operationId: getCommerceStorefrontAccountAffiliate
@@ -15561,6 +15577,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     post:
       operationId: enrolCommerceStorefrontAccountAffiliate
       tags:
@@ -15598,6 +15616,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/affiliate/commissions:
     get:
       operationId: listCommerceStorefrontAccountAffiliateCommissions
@@ -15641,6 +15661,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/conversations:
     get:
       operationId: listCommerceStorefrontAccountConversations
@@ -15683,6 +15705,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     post:
       operationId: createCommerceStorefrontAccountConversation
       tags:
@@ -15736,11 +15760,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "429":
-          description: RATE_LIMITED — either the IP-scoped preflight limiter, or COMMERCE_CONVERSATION_POST_RATE_LIMIT_MAX (default 10) posts per hour for this account.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/conversations/{id}:
     get:
       operationId: getCommerceStorefrontAccountConversation
@@ -15789,6 +15809,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/conversations/{id}/messages:
     post:
       operationId: createCommerceStorefrontAccountConversationMessage
@@ -15855,11 +15877,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "429":
-          description: RATE_LIMITED — either the IP-scoped preflight limiter, or COMMERCE_CONVERSATION_POST_RATE_LIMIT_MAX (default 10) posts per hour for this account.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/logout:
     post:
       operationId: logoutCommerceStorefrontAccount
@@ -16014,6 +16032,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/orders/{orderCode}:
     get:
       operationId: getCommerceStorefrontAccountOrder
@@ -16054,6 +16074,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/otp/request:
     post:
       operationId: requestCommerceStorefrontAccountOtp
@@ -16100,11 +16122,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "429":
-          description: Too many OTP requests from this source (RATE_LIMITED). Carries `Retry-After`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/otp/verify:
     post:
       operationId: verifyCommerceStorefrontAccountOtp
@@ -16162,11 +16180,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "429":
-          description: Too many verification attempts from this source (RATE_LIMITED). Carries `Retry-After`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/reviews:
     get:
       operationId: listCommerceStorefrontAccountReviews
@@ -16200,6 +16214,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/wishlist:
     get:
       operationId: listCommerceStorefrontAccountWishlist
@@ -16233,6 +16249,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     put:
       operationId: replaceCommerceStorefrontAccountWishlist
       tags:
@@ -16287,6 +16305,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/account/wishlist/{productId}:
     delete:
       operationId: removeCommerceStorefrontAccountWishlistItem
@@ -16311,6 +16331,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/cart/quote:
     post:
       operationId: quoteCommerceStorefrontCart
@@ -16347,11 +16369,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "429":
-          description: Rate limited.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/orders:
     post:
       operationId: createCommerceStorefrontOrder
@@ -16414,11 +16432,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "429":
-          description: Rate limited (per IP and per normalised phone).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/orders/{orderCode}:
     get:
       operationId: trackCommerceStorefrontOrder
@@ -16454,11 +16468,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "429":
-          description: Rate limited.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/orders/{orderCode}/cancel:
     post:
       operationId: cancelCommerceStorefrontOrder
@@ -16508,6 +16518,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/orders/{orderCode}/payment-confirmations:
     post:
       operationId: createCommerceStorefrontPaymentConfirmation
@@ -16579,6 +16591,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/orders/{orderCode}/payment-gateway/sessions:
     post:
       operationId: createCommerceStorefrontPaymentGatewaySession
@@ -16641,6 +16655,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           description: GATEWAY_UNAVAILABLE — `COMMERCE_PAYMENT_GATEWAY=none`, unset, or the provider call itself failed/timed out.
           content:
@@ -16767,6 +16783,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/testimonials:
     get:
       operationId: listCommerceTestimonials
@@ -17431,6 +17449,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/whatsapp/messages:
     get:
       operationId: listCommerceWhatsappMessages

@@ -242,7 +242,9 @@ describe("the repository's own register, against the real source tree", () => {
     providerHosts: PROVIDER_HOSTS,
     sources,
     readFile: (relative) => sources.get(relative),
-    today: "2026-11-14",
+    // The real date, not a fixed one: a fixed date makes every entry recorded
+    // after it fail "recordedOn is in the future" (omes-web divergence).
+    today: new Date().toISOString().slice(0, 10),
     warnDays: WARN_DAYS,
     // Structure only: the clock is the CLI gate's job, a test that fails on a
     // calendar date would break unrelated PRs.

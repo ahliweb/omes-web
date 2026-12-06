@@ -118,6 +118,8 @@ Pushing that tag is what actually publishes it (issue #181). [`.github/workflows
 4. `cd apps/cms && bun test tests/integration/ --timeout 60000` — the DB-gated integration suite, now running for real (over 670 tests as of the orders/customers PR).
 5. A job-summary step (`if: always()`) greps the trailing `N skip` count from both log files and reports the before/after DB-gated skip count, so a reviewer can see the suites actually ran instead of silently skipping twice.
 
+**Steps 2 and 4 pipe the gate through `tee` and therefore start with `set -o pipefail`.** GitHub's default `run` shell is `bash -e {0}` without pipefail, so a pipeline's status is `tee`'s (always 0): until this was fixed, `check-cms` stayed green while `bun run check` failed (main run 46252021995 — `repo:inventory:check` failed, and typecheck, `bun run test` and `build` never ran). Any step that pipes a gate through `tee` keeps that line; the job-summary step prints "not computed" when an earlier step ended the job before both log files existed. Steps 3 and 4 (the `DATABASE_URL`, migrate and integration steps) run with `if: !cancelled() && install succeeded`, so one run reports the quality-gate failures AND the DB-gated integration failures instead of stopping at the first red step; the job is red if any of them fails.
+
 All three `Check` legs and `check-cms` are required status checks on `main` (see "Branch protection on `main`" above) — this closes the gap earlier drafts of this document described: `apps/cms`'s own gate chain, and its RLS/DB coverage, run in THIS repository's CI on every PR, not only locally.
 
 ## CI: a third, now-required workflow — `template-init-smoke`

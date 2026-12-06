@@ -1,11 +1,11 @@
 {
   "packVersion": 1,
-  "contractSha256": "522102b924746c83521988f9989170f2447bc137e50f07839491ba04eaa07f4e",
+  "contractSha256": "2cdd48418736a772d93ff54050591423d62753f5c974e52a8963fb215a187098",
   "summary": {
     "operations": 874,
-    "fixtures": 2046,
+    "fixtures": 2039,
     "declared": 13,
-    "generated": 2033,
+    "generated": 2026,
     "skipped": 5
   },
   "sharedResponses": {
@@ -17967,6 +17967,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "listCommerceStorefrontAccountAddresses"
@@ -18030,6 +18033,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "createCommerceStorefrontAccountAddress",
@@ -18086,6 +18092,9 @@
         },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "updateCommerceStorefrontAccountAddress",
@@ -18114,6 +18123,9 @@
         },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "deleteCommerceStorefrontAccountAddress"
@@ -18162,6 +18174,9 @@
         },
         "404": {
           "$ref": "#/sharedResponses/NotFound"
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "setDefaultCommerceStorefrontAccountAddress"
@@ -18200,6 +18215,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "getCommerceStorefrontAccountAffiliate"
@@ -18253,6 +18271,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "enrolCommerceStorefrontAccountAffiliate"
@@ -18297,6 +18318,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "listCommerceStorefrontAccountAffiliateCommissions"
@@ -18339,6 +18363,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "listCommerceStorefrontAccountConversations"
@@ -18389,19 +18416,7 @@
           }
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "createCommerceStorefrontAccountConversation",
@@ -18472,6 +18487,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "getCommerceStorefrontAccountConversation"
@@ -18542,19 +18560,7 @@
           }
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "createCommerceStorefrontAccountConversationMessage",
@@ -18783,6 +18789,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "listCommerceStorefrontAccountOrders"
@@ -18875,6 +18884,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "getCommerceStorefrontAccountOrder"
@@ -18911,19 +18923,7 @@
           }
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "requestCommerceStorefrontAccountOtp",
@@ -19011,19 +19011,7 @@
           }
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "verifyCommerceStorefrontAccountOtp",
@@ -19075,6 +19063,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "listCommerceStorefrontAccountReviews"
@@ -19117,6 +19108,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "listCommerceStorefrontAccountWishlist"
@@ -19177,6 +19171,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "replaceCommerceStorefrontAccountWishlist",
@@ -19206,6 +19203,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "removeCommerceStorefrontAccountWishlistItem"
@@ -19286,19 +19286,7 @@
           }
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "quoteCommerceStorefrontCart",
@@ -19491,19 +19479,7 @@
           }
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "createCommerceStorefrontOrder",
@@ -19600,19 +19576,7 @@
           "$ref": "#/sharedResponses/NotFound"
         },
         "429": {
-          "contentType": "application/json",
-          "source": "generated",
-          "value": {
-            "success": false,
-            "error": {
-              "code": "example",
-              "message": "example"
-            },
-            "meta": {
-              "correlationId": "example",
-              "requestId": "example"
-            }
-          }
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "trackCommerceStorefrontOrder"
@@ -19693,6 +19657,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "cancelCommerceStorefrontOrder",
@@ -19784,6 +19751,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "createCommerceStorefrontPaymentConfirmation",
@@ -19850,6 +19820,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         },
         "503": {
           "contentType": "application/json",
@@ -19970,6 +19943,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "createCommerceStorefrontReview",
@@ -20666,6 +20642,9 @@
               "requestId": "example"
             }
           }
+        },
+        "429": {
+          "$ref": "#/sharedResponses/RateLimited"
         }
       },
       "operationId": "receiveCommercePaymentWebhook",

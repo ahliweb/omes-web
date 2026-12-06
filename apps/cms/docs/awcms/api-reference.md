@@ -9966,9 +9966,10 @@ Catalog slice of the re-platformed storefront (commerce module, Issue #4, epic #
 
 **Parameters**
 
-| Name | In   | Required | Type          | Description |
-| ---- | ---- | -------- | ------------- | ----------- |
-| `id` | path | yes      | string (uuid) |             |
+| Name              | In     | Required | Type          | Description                                                                                                                                                                                                     |
+| ----------------- | ------ | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | path   | yes      | string (uuid) |                                                                                                                                                                                                                 |
+| `Idempotency-Key` | header | yes      | string        | Deduplicates a retried HTTP request. 1 to 255 visible ASCII characters (0x21-0x7E); any other value is refused at the edge with `400 IDEMPOTENCY_KEY_INVALID` before the route runs, on every route (ADR-0129). |
 
 **Responses**
 
@@ -10007,9 +10008,10 @@ Catalog slice of the re-platformed storefront (commerce module, Issue #4, epic #
 
 **Parameters**
 
-| Name | In   | Required | Type          | Description |
-| ---- | ---- | -------- | ------------- | ----------- |
-| `id` | path | yes      | string (uuid) |             |
+| Name              | In     | Required | Type          | Description                                                                                                                                                                                                     |
+| ----------------- | ------ | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | path   | yes      | string (uuid) |                                                                                                                                                                                                                 |
+| `Idempotency-Key` | header | yes      | string        | Deduplicates a retried HTTP request. 1 to 255 visible ASCII characters (0x21-0x7E); any other value is refused at the edge with `400 IDEMPOTENCY_KEY_INVALID` before the route runs, on every route (ADR-0129). |
 
 **Responses**
 
@@ -10580,9 +10582,10 @@ Calls `provider.fetchStatus` for this order's most recent payment-gateway sessio
 
 **Parameters**
 
-| Name | In   | Required | Type          | Description |
-| ---- | ---- | -------- | ------------- | ----------- |
-| `id` | path | yes      | string (uuid) |             |
+| Name              | In     | Required | Type          | Description                                                                                                                                                                                                     |
+| ----------------- | ------ | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | path   | yes      | string (uuid) |                                                                                                                                                                                                                 |
+| `Idempotency-Key` | header | yes      | string        | Deduplicates a retried HTTP request. 1 to 255 visible ASCII characters (0x21-0x7E); any other value is refused at the edge with `400 IDEMPOTENCY_KEY_INVALID` before the route runs, on every route (ADR-0129). |
 
 **Responses**
 
@@ -11353,7 +11356,7 @@ Sets deleted_at; the sku and slug are freed for reuse. Restore it with POST /api
 | 200    | The quote.                                                                                                                | object                                 |
 | 400    | Validation error.                                                                                                         | [`ApiError`](#standard-error-envelope) |
 | 404    | Unresolvable tenant, disabled module, or a rate-limited caller — the same neutral body (contract's own anti-oracle rule). | [`ApiError`](#standard-error-envelope) |
-| 429    | Rate limited.                                                                                                             | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.            | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/orders` — Anonymous order creation (Issue 29), with an optional customer bearer (Issue #91). Idempotent by the client-supplied idempotencyKey; re-quotes the cart inside the write transaction. No permission check required — a valid bearer is accepted, never required.
 
@@ -11374,7 +11377,7 @@ Issue #91 (implemented, contract #86): an OPTIONAL `Authorization: Bearer <custo
 | 401    | UNAUTHENTICATED — an Authorization header was present but not a live session (Issue #91).                                                  | [`ApiError`](#standard-error-envelope) |
 | 404    | Unresolvable tenant, disabled module, or a rate-limited caller.                                                                            | [`ApiError`](#standard-error-envelope) |
 | 409    | CART_CHANGED — a line's price/stock/shipping/payment method changed since it was last quoted; `error.details.quote` carries a fresh quote. | [`ApiError`](#standard-error-envelope) |
-| 429    | Rate limited (per IP and per normalised phone).                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                             | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/orders/{orderCode}` — Anonymous order tracking (Issue 29). orderCode + phone is the credential; an unknown code, a wrong phone, and another tenant's order all answer the same neutral 404.
 
@@ -11390,11 +11393,11 @@ Issue #91 (implemented, contract #86): an OPTIONAL `Authorization: Bearer <custo
 
 **Responses**
 
-| Status | Description         | Schema                                 |
-| ------ | ------------------- | -------------------------------------- |
-| 200    | The order.          | object                                 |
-| 404    | Resource not found. | [`ApiError`](#standard-error-envelope) |
-| 429    | Rate limited.       | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The order.                                                                                                     | object                                 |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/orders/{orderCode}/cancel` — Anonymous customer-initiated cancel (Issue 29), only while pending_payment.
 
@@ -11411,11 +11414,12 @@ Issue #91 (implemented, contract #86): an OPTIONAL `Authorization: Bearer <custo
 
 **Responses**
 
-| Status | Description            | Schema                                 |
-| ------ | ---------------------- | -------------------------------------- |
-| 200    | Order cancelled.       | object                                 |
-| 404    | Resource not found.    | [`ApiError`](#standard-error-envelope) |
-| 409    | ORDER_NOT_CANCELLABLE. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Order cancelled.                                                                                               | object                                 |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | ORDER_NOT_CANCELLABLE.                                                                                         | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/orders/{orderCode}/payment-confirmations` — Anonymous payment confirmation submission (Issue 29). Accepted without a proof image — see payment.proofUpload on the public store-settings read model.
 
@@ -11432,12 +11436,13 @@ Issue #91 (implemented, contract #86): an OPTIONAL `Authorization: Bearer <custo
 
 **Responses**
 
-| Status | Description                                           | Schema                                 |
-| ------ | ----------------------------------------------------- | -------------------------------------- |
-| 201    | Confirmation recorded.                                | object                                 |
-| 400    | Validation error.                                     | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                   | [`ApiError`](#standard-error-envelope) |
-| 409    | ORDER_NOT_PAYABLE — the order is not pending_payment. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Confirmation recorded.                                                                                         | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | ORDER_NOT_PAYABLE — the order is not pending_payment.                                                          | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/orders/{orderCode}/payment-gateway/sessions` — Issue #106 (ADR-0017 D3; implemented by #110). Create a hosted payment-gateway session (Midtrans Snap) for a `pending_payment` order whose `paymentMethod` is `gateway`. Anonymous, identified by `phone` — or an optional `customerBearer`, matching the rest of this anonymous surface (Issue #91's own optional-bearer pattern).
 
@@ -11463,6 +11468,7 @@ Issue #91 (implemented, contract #86): an OPTIONAL `Authorization: Bearer <custo
 | 401    | UNAUTHENTICATED — an Authorization header was present but not a live session.                                  | [`ApiError`](#standard-error-envelope) |
 | 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
 | 409    | PAYMENT_NOT_APPLICABLE — the order's `paymentMethod` is not `gateway`, or its status is not `pending_payment`. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 | 503    | GATEWAY_UNAVAILABLE — `COMMERCE_PAYMENT_GATEWAY=none`, unset, or the provider call itself failed/timed out.    | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/orders/{orderCode}/payment-proof/upload-sessions` — Reserved for a future increment (Issue 29) — always 503 MEDIA_UNAVAILABLE today. See the module README for why.
@@ -11513,13 +11519,14 @@ Issue #91 (implemented, contract #86): an OPTIONAL `Authorization: Bearer <custo
 
 **Responses**
 
-| Status | Description                                                                               | Schema                                 |
-| ------ | ----------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | Review submitted, pending moderation.                                                     | object                                 |
-| 400    | Validation error.                                                                         | [`ApiError`](#standard-error-envelope) |
-| 401    | UNAUTHENTICATED — an Authorization header was present but not a live session (Issue #91). | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.                                                                       | [`ApiError`](#standard-error-envelope) |
-| 409    | REVIEW_NOT_ALLOWED.                                                                       | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Review submitted, pending moderation.                                                                          | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | UNAUTHENTICATED — an Authorization header was present but not a live session (Issue #91).                      | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 409    | REVIEW_NOT_ALLOWED.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/testimonials` — List testimonials (Issue 26). Keyset-paginated, newest first. Gated on testimonials.read.
 
@@ -11832,11 +11839,12 @@ Anonymous by definition — a provider callback carries no session. Replay-prote
 
 **Responses**
 
-| Status | Description                                                                  | Schema                                 |
-| ------ | ---------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | Always, for a verified event — new, deduplicated, or replayed alike.         | object                                 |
-| 401    | Bad or missing provider signature.                                           | [`ApiError`](#standard-error-envelope) |
-| 404    | Unknown `endpointToken`, or a `provider` value the token was not minted for. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Always, for a verified event — new, deduplicated, or replayed alike.                                           | object                                 |
+| 401    | Bad or missing provider signature.                                                                             | [`ApiError`](#standard-error-envelope) |
+| 404    | Unknown `endpointToken`, or a `provider` value the token was not minted for.                                   | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/reports/commerce/sales-by-category` — Issue #117 (contract #106, ADR-0017 D7). The `commerce.sales_by_category` projection grouped over the inclusive day range — quantity and gross per product category from paid orders, reversals subtracted, attributed through the product's category at processing time; lines whose product has no category are returned as one bucket with `categoryId: null`. Gated on `reporting.dashboard.read`.
 
@@ -11913,11 +11921,12 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description              | Schema                                 |
-| ------ | ------------------------ | -------------------------------------- |
-| 200    | The account's addresses. | object                                 |
-| 401    | UNAUTHENTICATED.         | [`ApiError`](#standard-error-envelope) |
-| 403    | ACCOUNT_BLOCKED.         | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The account's addresses.                                                                                       | object                                 |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 403    | ACCOUNT_BLOCKED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/addresses` — Issue #91 (implemented, contract #86). Add a saved address. Refused past 10 per account; the FIRST address ever saved becomes the default automatically.
 
@@ -11928,12 +11937,13 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description                                         | Schema                                 |
-| ------ | --------------------------------------------------- | -------------------------------------- |
-| 201    | Created.                                            | object                                 |
-| 400    | Validation error.                                   | [`ApiError`](#standard-error-envelope) |
-| 401    | UNAUTHENTICATED.                                    | [`ApiError`](#standard-error-envelope) |
-| 409    | ADDRESS_LIMIT_REACHED — already 10 saved addresses. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Created.                                                                                                       | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 409    | ADDRESS_LIMIT_REACHED — already 10 saved addresses.                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `PATCH /api/v1/commerce/storefront/account/addresses/{id}` — Issue #91 (implemented, contract #86). Update a saved address. Never touches isDefault (see the /default sub-route).
 
@@ -11950,12 +11960,13 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description         | Schema                                 |
-| ------ | ------------------- | -------------------------------------- |
-| 200    | Updated.            | object                                 |
-| 400    | Validation error.   | [`ApiError`](#standard-error-envelope) |
-| 401    | UNAUTHENTICATED.    | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Updated.                                                                                                       | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/storefront/account/addresses/{id}` — Issue #91 (implemented, contract #86). Remove a saved address. Deleting the default promotes the most-recently-created remaining one.
 
@@ -11970,11 +11981,12 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description         | Schema                                 |
-| ------ | ------------------- | -------------------------------------- |
-| 204    | Removed.            |                                        |
-| 401    | UNAUTHENTICATED.    | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 204    | Removed.                                                                                                       |                                        |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/addresses/{id}/default` — Issue #91 (implemented, contract #86). Mark a saved address as the account's default.
 
@@ -11989,11 +12001,12 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description              | Schema                                 |
-| ------ | ------------------------ | -------------------------------------- |
-| 200    | Now the default address. | object                                 |
-| 401    | UNAUTHENTICATED.         | [`ApiError`](#standard-error-envelope) |
-| 404    | Resource not found.      | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | Now the default address.                                                                                       | object                                 |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 404    | Resource not found.                                                                                            | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/affiliate` — Issue #86 (design only). This account's affiliate enrolment and stats, or null if not enrolled (D5).
 
@@ -12002,10 +12015,11 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description                    | Schema                                 |
-| ------ | ------------------------------ | -------------------------------------- |
-| 200    | The account's affiliate state. | object                                 |
-| 401    | UNAUTHENTICATED.               | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The account's affiliate state.                                                                                 | object                                 |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/affiliate` — Issue #92 (contract #86 D5). Enrol the account in the affiliate program. Requires the program enabled tenant-wide. Idempotent — a second call returns the same row.
 
@@ -12019,6 +12033,7 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | 201    | Enrolled (or already enrolled — idempotent).                                                                      | object                                 |
 | 401    | UNAUTHENTICATED.                                                                                                  | [`ApiError`](#standard-error-envelope) |
 | 409    | AFFILIATE_PROGRAM_DISABLED — `storeSettings.affiliateCommissionRate` is null, or the account is already enrolled. | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.    | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/affiliate/commissions` — Issue #92 (contract #86 D5). This account's own commission ledger, keyset-paginated.
 
@@ -12033,10 +12048,11 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description                            | Schema                                 |
-| ------ | -------------------------------------- | -------------------------------------- |
-| 200    | One page of the account's commissions. | object                                 |
-| 401    | UNAUTHENTICATED.                       | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | One page of the account's commissions.                                                                         | object                                 |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/conversations` — Issue #111 (contract #106 D8). The account's own conversations with the store, newest first.
 
@@ -12051,10 +12067,11 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description                | Schema                                 |
-| ------ | -------------------------- | -------------------------------------- |
-| 200    | One page of conversations. | object                                 |
-| 401    | UNAUTHENTICATED.           | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | One page of conversations.                                                                                     | object                                 |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/conversations` — Issue #111 (contract #106 D8). Start a new conversation with the store, with its opening message. Subject 1-150 chars, message body 1-4000 chars.
 
@@ -12065,12 +12082,12 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description                                                                                                                                       | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | Conversation opened, with its first (customer) message.                                                                                           | object                                 |
-| 400    | Validation error.                                                                                                                                 | [`ApiError`](#standard-error-envelope) |
-| 401    | UNAUTHENTICATED.                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
-| 429    | RATE_LIMITED — either the IP-scoped preflight limiter, or COMMERCE_CONVERSATION_POST_RATE_LIMIT_MAX (default 10) posts per hour for this account. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Conversation opened, with its first (customer) message.                                                        | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/conversations/{id}` — Issue #111 (contract #106 D8). One conversation the account owns, with its messages, oldest first. Marks the thread read for the customer.
 
@@ -12085,11 +12102,12 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description                                                                                  | Schema                                 |
-| ------ | -------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 200    | The conversation and its messages.                                                           | object                                 |
-| 401    | UNAUTHENTICATED.                                                                             | [`ApiError`](#standard-error-envelope) |
-| 404    | Unknown conversation, or one belonging to another account — the same neutral 404 either way. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The conversation and its messages.                                                                             | object                                 |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 404    | Unknown conversation, or one belonging to another account — the same neutral 404 either way.                   | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/conversations/{id}/messages` — Issue #111 (contract #106 D8). Post a message on the account's own conversation. 409 CONVERSATION_CLOSED once the thread is closed — a customer never reopens their own thread (only a store reply does).
 
@@ -12106,14 +12124,14 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description                                                                                                                                       | Schema                                 |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 201    | Message added.                                                                                                                                    | object                                 |
-| 400    | Validation error.                                                                                                                                 | [`ApiError`](#standard-error-envelope) |
-| 401    | UNAUTHENTICATED.                                                                                                                                  | [`ApiError`](#standard-error-envelope) |
-| 404    | Unknown conversation, or one belonging to another account.                                                                                        | [`ApiError`](#standard-error-envelope) |
-| 409    | CONVERSATION_CLOSED.                                                                                                                              | [`ApiError`](#standard-error-envelope) |
-| 429    | RATE_LIMITED — either the IP-scoped preflight limiter, or COMMERCE_CONVERSATION_POST_RATE_LIMIT_MAX (default 10) posts per hour for this account. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 201    | Message added.                                                                                                 | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 404    | Unknown conversation, or one belonging to another account.                                                     | [`ApiError`](#standard-error-envelope) |
+| 409    | CONVERSATION_CLOSED.                                                                                           | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/logout` — Issue #89 (implemented, contract #86). Revoke the presented bearer session (D3).
 
@@ -12170,10 +12188,11 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Responses**
 
-| Status | Description                       | Schema                                 |
-| ------ | --------------------------------- | -------------------------------------- |
-| 200    | One page of the account's orders. | object                                 |
-| 401    | UNAUTHENTICATED.                  | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | One page of the account's orders.                                                                              | object                                 |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/orders/{orderCode}` — Issue #91 (implemented, contract #86). Order detail for an account-owned order — no phone needed (ownership is the bearer, D3); ownership and historyFrom are both enforced inside the query. Same shape as the anonymous tracking endpoint.
 
@@ -12193,6 +12212,7 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 | 200    | The order.                                                                                                                                         | object                                 |
 | 401    | UNAUTHENTICATED.                                                                                                                                   | [`ApiError`](#standard-error-envelope) |
 | 404    | Unknown order code, one not owned by this account, or one that predates historyFrom — the same neutral 404 (contract's existing anti-oracle rule). | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                     | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/otp/request` — Issue #89 (implemented, contract #86). Request a 6-digit e-mail OTP for login or registration (D2). Always answers 202 — anti-enumeration (ADR-0016).
 
@@ -12210,7 +12230,7 @@ Anonymous, per-IP and per-e-mail rate limited (10/IP/h, 5/e-mail/h). For `purpos
 | 202    | Always — the OTP was queued (or the request was silently absorbed by a rate limit/tenant resolution failure that answers identically).                                                                                                                                                                                     | object                                 |
 | 400    | Validation error.                                                                                                                                                                                                                                                                                                          | [`ApiError`](#standard-error-envelope) |
 | 409    | CHANNEL_UNAVAILABLE — `via: "whatsapp"` and the tenant has no WhatsApp channel configured/enabled (Issue #108, contract #106/ADR-0017 D5). Configuration, not enumeration — answered before an OTP is ever issued, and reveals only a per-tenant configuration fact, never anything about the e-mail/phone/account itself. | [`ApiError`](#standard-error-envelope) |
-| 429    | Too many OTP requests from this source (RATE_LIMITED). Carries `Retry-After`.                                                                                                                                                                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                                                                                                                                                                             | [`ApiError`](#standard-error-envelope) |
 
 ### `POST /api/v1/commerce/storefront/account/otp/verify` — Issue #89 (implemented, contract #86). Verify a 6-digit e-mail OTP and mint a bearer session (D2/D3).
 
@@ -12230,7 +12250,7 @@ Anonymous, per-IP and per-e-mail rate limited. The code is hashed, 10 minute TTL
 | 401    | OTP_INVALID — wrong, expired, consumed, or attempts exhausted (one code for all four, D2's anti-guess rule).                                                                 | [`ApiError`](#standard-error-envelope) |
 | 404    | ACCOUNT_NOT_FOUND — `purpose: "login"` for an e-mail with no account. Acceptable per ADR-0016 D2 — the mailbox owner already received the code, so this is not a new oracle. | [`ApiError`](#standard-error-envelope) |
 | 409    | PHONE_ALREADY_REGISTERED — `purpose: "register"` and the phone is bound to another account.                                                                                  | [`ApiError`](#standard-error-envelope) |
-| 429    | Too many verification attempts from this source (RATE_LIMITED). Carries `Retry-After`.                                                                                       | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`.                                                               | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/reviews` — Issue #91 (implemented, contract #86). The account's own submitted reviews, any moderation status, with the product name and order code inlined.
 
@@ -12239,10 +12259,11 @@ Anonymous, per-IP and per-e-mail rate limited. The code is hashed, 10 minute TTL
 
 **Responses**
 
-| Status | Description            | Schema                                 |
-| ------ | ---------------------- | -------------------------------------- |
-| 200    | The account's reviews. | object                                 |
-| 401    | UNAUTHENTICATED.       | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The account's reviews.                                                                                         | object                                 |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `GET /api/v1/commerce/storefront/account/wishlist` — Issue #91 (implemented, contract #86). The account's saved products — published, non-deleted products only.
 
@@ -12251,10 +12272,11 @@ Anonymous, per-IP and per-e-mail rate limited. The code is hashed, 10 minute TTL
 
 **Responses**
 
-| Status | Description      | Schema                                 |
-| ------ | ---------------- | -------------------------------------- |
-| 200    | The wishlist.    | object                                 |
-| 401    | UNAUTHENTICATED. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The wishlist.                                                                                                  | object                                 |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `PUT /api/v1/commerce/storefront/account/wishlist` — Issue #91 (implemented, contract #86). Union-merge a set of product ids into the wishlist, max 200 (never removes existing entries — a client wanting removal calls DELETE per item). Returns the merged, authoritative list.
 
@@ -12265,12 +12287,13 @@ Anonymous, per-IP and per-e-mail rate limited. The code is hashed, 10 minute TTL
 
 **Responses**
 
-| Status | Description                                       | Schema                                 |
-| ------ | ------------------------------------------------- | -------------------------------------- |
-| 200    | The wishlist after the merge.                     | object                                 |
-| 400    | Validation error.                                 | [`ApiError`](#standard-error-envelope) |
-| 401    | UNAUTHENTICATED.                                  | [`ApiError`](#standard-error-envelope) |
-| 409    | WISHLIST_LIMIT_REACHED — already 200 saved items. | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 200    | The wishlist after the merge.                                                                                  | object                                 |
+| 400    | Validation error.                                                                                              | [`ApiError`](#standard-error-envelope) |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 409    | WISHLIST_LIMIT_REACHED — already 200 saved items.                                                              | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ### `DELETE /api/v1/commerce/storefront/account/wishlist/{productId}` — Issue #91 (implemented, contract #86). Remove one product from the wishlist.
 
@@ -12285,10 +12308,11 @@ Anonymous, per-IP and per-e-mail rate limited. The code is hashed, 10 minute TTL
 
 **Responses**
 
-| Status | Description                               | Schema                                 |
-| ------ | ----------------------------------------- | -------------------------------------- |
-| 204    | Removed (or already absent — idempotent). |                                        |
-| 401    | UNAUTHENTICATED.                          | [`ApiError`](#standard-error-envelope) |
+| Status | Description                                                                                                    | Schema                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 204    | Removed (or already absent — idempotent).                                                                      |                                        |
+| 401    | UNAUTHENTICATED.                                                                                               | [`ApiError`](#standard-error-envelope) |
+| 429    | RATE_LIMITED. The caller exceeded this operation's budget; retry after the number of seconds in `Retry-After`. | [`ApiError`](#standard-error-envelope) |
 
 ## Commerce Affiliates
 
@@ -12321,9 +12345,10 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Parameters**
 
-| Name | In   | Required | Type          | Description |
-| ---- | ---- | -------- | ------------- | ----------- |
-| `id` | path | yes      | string (uuid) |             |
+| Name              | In     | Required | Type          | Description                                                                                                                                                                                                     |
+| ----------------- | ------ | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | path   | yes      | string (uuid) |                                                                                                                                                                                                                 |
+| `Idempotency-Key` | header | yes      | string        | Deduplicates a retried HTTP request. 1 to 255 visible ASCII characters (0x21-0x7E); any other value is refused at the edge with `400 IDEMPOTENCY_KEY_INVALID` before the route runs, on every route (ADR-0129). |
 
 **Responses**
 
@@ -12342,9 +12367,10 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Parameters**
 
-| Name | In   | Required | Type          | Description |
-| ---- | ---- | -------- | ------------- | ----------- |
-| `id` | path | yes      | string (uuid) |             |
+| Name              | In     | Required | Type          | Description                                                                                                                                                                                                     |
+| ----------------- | ------ | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | path   | yes      | string (uuid) |                                                                                                                                                                                                                 |
+| `Idempotency-Key` | header | yes      | string        | Deduplicates a retried HTTP request. 1 to 255 visible ASCII characters (0x21-0x7E); any other value is refused at the edge with `400 IDEMPOTENCY_KEY_INVALID` before the route runs, on every route (ADR-0129). |
 
 **Responses**
 
@@ -12363,9 +12389,10 @@ Issue #86 (ADR-0016, epic #32 wave 0) — CONTRACT ONLY, no route file yet (hand
 
 **Parameters**
 
-| Name | In   | Required | Type          | Description |
-| ---- | ---- | -------- | ------------- | ----------- |
-| `id` | path | yes      | string (uuid) |             |
+| Name              | In     | Required | Type          | Description                                                                                                                                                                                                     |
+| ----------------- | ------ | -------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | path   | yes      | string (uuid) |                                                                                                                                                                                                                 |
+| `Idempotency-Key` | header | yes      | string        | Deduplicates a retried HTTP request. 1 to 255 visible ASCII characters (0x21-0x7E); any other value is refused at the edge with `400 IDEMPOTENCY_KEY_INVALID` before the route runs, on every route (ADR-0129). |
 
 **Responses**
 

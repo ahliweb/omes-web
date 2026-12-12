@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](alur-kerja-pengembangan.md)
 
-<!-- i18n-source-hash: sha256:1764ae9dad4318be58886dbcaf217672be33191571210c2f43a6d8c23de992d7 -->
+<!-- i18n-source-hash: sha256:ac9bd0efd3983408e73b03855b5d32279749c9d28523053ef412a87dbd7559c8 -->
 
 # Alur kerja pengembangan
 
@@ -119,6 +119,8 @@ Mendorong (push) tag itulah yang benar-benar mempublikasikannya (issue #181). [`
 3. `DATABASE_URL=postgres://awcms:awcms_ci_password@127.0.0.1:5432/awcms` ditulis ke `$GITHUB_ENV`, lalu `bun run db:migrate:cms` menerapkan setiap migrasi ke basis data layanan yang segar.
 4. `cd apps/cms && bun test tests/integration/ --timeout 60000` — suite integrasi ber-gate-DB, kini benar-benar berjalan (lebih dari 670 tes per PR orders/customers).
 5. Langkah job-summary (`if: always()`) meng-grep jumlah `N skip` dari kedua berkas log dan melaporkan jumlah skip ber-gate-DB sebelum/sesudah, sehingga reviewer bisa melihat suite itu benar-benar berjalan, bukan diam-diam skip dua kali.
+
+**Langkah 2 dan 4 mem-pipe gate lewat `tee` sehingga diawali `set -o pipefail`.** Shell `run` bawaan GitHub adalah `bash -e {0}` tanpa pipefail, jadi status pipeline adalah status `tee` (selalu 0): sebelum diperbaiki, `check-cms` tetap hijau padahal `bun run check` gagal (run main 46252021995 — `repo:inventory:check` gagal, sedangkan typecheck, `bun run test`, dan `build` tidak pernah berjalan). Setiap langkah yang mem-pipe gate lewat `tee` mempertahankan baris itu; langkah job-summary mencetak "tidak dihitung" bila langkah sebelumnya mengakhiri job sebelum kedua berkas log ada. Langkah 3 dan 4 (`DATABASE_URL`, migrate, dan tes integrasi) berjalan dengan `if: !cancelled() && install berhasil`, sehingga satu run melaporkan kegagalan quality-gate DAN kegagalan tes integrasi ber-gate-DB, bukan berhenti di langkah merah pertama; job tetap merah bila salah satunya gagal.
 
 Ketiga leg `Check` dan `check-cms` semuanya status check wajib di `main` (lihat "Branch protection pada `main`" di atas) — ini menutup celah yang dideskripsikan draf dokumen ini sebelumnya: rantai gate `apps/cms` sendiri, dan cakupan RLS/basis datanya, berjalan di CI repositori INI sendiri pada setiap PR, tidak hanya lokal.
 

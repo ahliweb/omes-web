@@ -1404,8 +1404,11 @@ describe("static contracts", () => {
     const owners = new Set<string>();
 
     for (const file of readdirSync("sql")) {
+      // omes-web divergence: `awcms_commerce_whatsapp_*` (sql/9xx) is the
+      // commerce module's own queue, a separate module and a separate
+      // provider path, not a second queue for this module's sender routing.
       for (const match of read(`sql/${file}`).matchAll(
-        /CREATE TABLE IF NOT EXISTS (awcms_\w*whatsapp\w*)/g
+        /CREATE TABLE IF NOT EXISTS (awcms_(?!commerce_)\w*whatsapp\w*)/g
       )) {
         owners.add(match[1]!);
       }

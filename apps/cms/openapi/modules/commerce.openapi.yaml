@@ -3308,14 +3308,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           description: "GATEWAY_UNAVAILABLE — `COMMERCE_PAYMENT_GATEWAY=none`, unset, or the provider call itself failed/timed out."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
-        "429":
-          $ref: "#/components/responses/RateLimited"
   /api/v1/commerce/storefront/reviews:
     post:
       operationId: createCommerceStorefrontReview

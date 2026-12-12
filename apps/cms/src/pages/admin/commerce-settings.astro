@@ -521,6 +521,7 @@ const COURIER_OPTIONS = [
 <script>
   import {
     field,
+    lockElement,
     messageBox,
     mutateAndReload,
     onAction,
@@ -535,12 +536,10 @@ const COURIER_OPTIONS = [
     "";
   const orNull = (input: string) => (input === "" ? null : input);
 
-  const form = el("store-settings-form");
   const errorBox = messageBox("store-settings-error");
   const successBox = messageBox("store-settings-success");
 
-  form?.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  onSubmit("store-settings-form", async () => {
     errorBox.clear();
     successBox.clear();
 
@@ -579,36 +578,34 @@ const COURIER_OPTIONS = [
       }
     };
 
-    if (submit) {
-      submit.disabled = true;
-      submit.textContent = "Saving…";
-    }
+    const unlock = submit ? lockElement(submit, "Saving…") : () => {};
 
-    const result = await sendJson("PUT", "/api/v1/commerce/store-settings", {
-      storeName: val("settings-storeName"),
-      tagline: orNull(val("settings-tagline")),
-      logoMediaObjectId: orNull(val("settings-logoMediaObjectId")),
-      faviconMediaObjectId: orNull(val("settings-faviconMediaObjectId")),
-      address: orNull(val("settings-address")),
-      phone: orNull(val("settings-phone")),
-      whatsapp: orNull(val("settings-whatsapp")),
-      email: orNull(val("settings-email")),
-      mapsEmbedUrl: orNull(val("settings-mapsEmbedUrl")),
-      affiliateCommissionRate: orNull(val("settings-affiliateCommissionRate")),
-      ...advanced
-    });
+    try {
+      const result = await sendJson("PUT", "/api/v1/commerce/store-settings", {
+        storeName: val("settings-storeName"),
+        tagline: orNull(val("settings-tagline")),
+        logoMediaObjectId: orNull(val("settings-logoMediaObjectId")),
+        faviconMediaObjectId: orNull(val("settings-faviconMediaObjectId")),
+        address: orNull(val("settings-address")),
+        phone: orNull(val("settings-phone")),
+        whatsapp: orNull(val("settings-whatsapp")),
+        email: orNull(val("settings-email")),
+        mapsEmbedUrl: orNull(val("settings-mapsEmbedUrl")),
+        affiliateCommissionRate: orNull(
+          val("settings-affiliateCommissionRate")
+        ),
+        ...advanced
+      });
 
-    if (result.ok) {
-      successBox.show("Saved.");
-    } else {
-      errorBox.show(
-        "Could not save store settings. Check the advanced JSON shape and try again."
-      );
-    }
-
-    if (submit) {
-      submit.disabled = false;
-      submit.textContent = "Save store settings";
+      if (result.ok) {
+        successBox.show("Saved.");
+      } else {
+        errorBox.show(
+          "Could not save store settings. Check the advanced JSON shape and try again."
+        );
+      }
+    } finally {
+      unlock();
     }
   });
 
@@ -698,12 +695,10 @@ const COURIER_OPTIONS = [
   // only `{features: {pos: false}}` would REPLACE the whole `features` key
   // and silently turn every OTHER flag off for this tenant. See
   // `module-settings.ts`'s own header for that contract.
-  const featuresForm = el("commerce-features-form");
   const featuresError = messageBox("commerce-features-error");
   const featuresSuccess = messageBox("commerce-features-success");
 
-  featuresForm?.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  onSubmit("commerce-features-form", async () => {
     featuresError.clear();
     featuresSuccess.clear();
 
@@ -717,26 +712,22 @@ const COURIER_OPTIONS = [
       if (key) features[key] = toggle.checked;
     }
 
-    if (submit) {
-      submit.disabled = true;
-      submit.textContent = "Saving…";
-    }
+    const unlock = submit ? lockElement(submit, "Saving…") : () => {};
 
-    const result = await sendJson(
-      "PATCH",
-      "/api/v1/tenant/modules/commerce/settings",
-      { features }
-    );
+    try {
+      const result = await sendJson(
+        "PATCH",
+        "/api/v1/tenant/modules/commerce/settings",
+        { features }
+      );
 
-    if (result.ok) {
-      featuresSuccess.show("Saved.");
-    } else {
-      featuresError.show("Could not save features. Try again.");
-    }
-
-    if (submit) {
-      submit.disabled = false;
-      submit.textContent = "Save features";
+      if (result.ok) {
+        featuresSuccess.show("Saved.");
+      } else {
+        featuresError.show("Could not save features. Try again.");
+      }
+    } finally {
+      unlock();
     }
   });
 </script>

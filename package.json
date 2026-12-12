@@ -19,7 +19,8 @@
     "packages/*"
   ],
   "overrides": {
-    "@emnapi/runtime": "1.11.3"
+    "@emnapi/runtime": "1.11.3",
+    "css-what": "^8.1.0"
   },
   "scripts": {
     "dev": "cd apps/storefront && bun run dev",

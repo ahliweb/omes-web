@@ -81,6 +81,8 @@
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
+import { listModules } from "../src/modules";
+import type { ModuleClientAssetAllowance } from "../src/modules/_shared/module-contract";
 import {
   BRAND_OVERRIDE_FILE,
   parseBrandOverride,
@@ -1606,6 +1608,173 @@ export const READER_BUDGET_BYTES = 39_000;
  * scripts) is stacked on it; the combined bundle measured 400,758 B, so the
  * budget is 400,900 B (measured + 142 B margin). No per-screen duplication was
  * found to recover; the gate re-measures the combined bundle.
+ *
+ * **Raised for Issue #1477** (website-engagement source management): +5,360 B
+ * (392,355 -> 397,715), measured 397,575 B on a clean build. The cost is the
+ * `/admin/website-engagement/sources` script (create, edit, pause, rotate and
+ * the one-time token panel; 5,968 B, up from the revoke-only script), the pure
+ * model `src/lib/ui/website-engagement-sources-model.ts` and the sentences the
+ * form needs. The lifecycle helpers stay in `admin-form-client.ts`. Margin 140 B,
+ * as above.
+ *
+ * Rebase note: `main` had moved to 400,900 B, so this branch's own raise
+ * (+5,360 B, written against 392,355 B) is stacked on it, giving
+ * 406,260 B; the gate re-measures the combined bundle.
+ *
+ * **Raised for Issue #1164** (the inbox live work-counts panel and the SLA
+ * policy scope picker): +735 B (392,355 -> 393,090), measured 392,946 B on a
+ * clean build (+731 B over the 392,215 B of `main`). The list screen gains a
+ * small page script that mounts the EXISTING `delivery-progress-client.ts`
+ * (stream, polling fallback, refresh, text connection state, rate-limited
+ * announcements: nothing is copied), which gains a `data-count-keys` option so
+ * the same module serves another topic's counters, plus two pure helpers
+ * (`parsePolicyScope`, `policyScopeValue`) the settings script reuses for the
+ * picker. Margin 144 B, as above.
+ *
+ * Rebase note: `main` had moved to 406,260 B, so this branch's own raise
+ * (+735 B, written against 392,355 B) is stacked on it, giving
+ * 406,995 B; the gate re-measures the combined bundle.
+ *
+ * **Raised again for Issue #1353 (challenge seam adoption)**: +325 B
+ * (393,025 -> 393,350), measured 393,118 B on a clean build. The login,
+ * register and accept-invitation scripts now import the SAME shared helper
+ * (`public-form-challenge-client.ts`, already one chunk) and call
+ * `readChallengeFields` / `focusChallengeOnRefusal`, replacing their hand-rolled
+ * `cf-turnstile-response` reads; the widget markup moved server-side
+ * (`PublicFormChallengeWidget.astro`), so it costs no client bytes. No
+ * per-page duplication of the helper. Margin 232 B.
+ *
+ * Rebase note: `main` had moved to 406,995 B, so this branch's own raise
+ * (+325 B, written against 393,025 B) is stacked on it, giving
+ * 407,320 B; the gate re-measures the combined bundle.
+ *
+ * **Raised again for Issue #1162** (email queue, webhooks and quarantine
+ * screens): +3,525 B (393,025 -> 396,550), measured 396,481 locally. Two page
+ * scripts, each on its own screen only: `/admin/email-queue` (cancel one
+ * message, 754 B) and `/admin/email-webhooks` (issue or rotate a callback
+ * address, revoke it, confirm or dismiss a quarantined event; 2,398 B), plus
+ * the "use the deployment sender" control in the existing senders script. They
+ * duplicate nothing: lifecycle, key source and confirmation are the shared
+ * `admin-form-client.ts`, `admin-idempotency-key.ts` and
+ * `confirm-dialog-client.ts`. 69 B of margin for the local/CI build difference.
+ *
+ * Rebase note: `main` had moved to 406,995 B, so this branch's own raise
+ * (+3,525 B, written against 393,025 B) is stacked on it, giving
+ * 410,520 B; the gate re-measures the combined bundle.
+ *
+ * Rebase note: `main` had moved to 407,320 B, so this branch's own raise
+ * (+3,525 B, written against 406,995 B) is stacked on it, giving
+ * 410,845 B; the gate re-measures the combined bundle.
+ *
+ * **Raised for Issue #1215** (the platform claim-release screen): +2,375 B
+ * (393,025 -> 395,400), measured 395,240 B on a clean build, so the margin is
+ * 160 B, as above. `main` was already at the ceiling (the first screen with a
+ * script of its own was always going to cross it). The cost is ONE new page
+ * script, `channel-account-claims.astro_astro_type_script_index_0_lang.*.js`
+ * (2,188 B minified): the form submit, the inline step-up retry that keeps the
+ * same `Idempotency-Key`, and the error-code mapping. It imports the shared
+ * `admin-form-client`, `admin-idempotency-key` and `channel-accounts-screen`
+ * chunks that the account detail screen already ships, so there is no new
+ * shared helper and no duplication to recover; every string it shows is
+ * rendered by the server into `data-*` attributes (HTML, not bundle).
+ *
+ * Rebase note: `main` had moved to 406,995 B, so this branch's own raise
+ * (+2,375 B, written against 393,025 B) is stacked on it, giving
+ * 409,370 B; the gate re-measures the combined bundle.
+ *
+ * Rebase note: `main` had moved to 410,845 B, so this branch's own raise
+ * (+2,375 B, written against 406,995 B) is stacked on it, giving
+ * 413,220 B; the gate re-measures the combined bundle.
+ *
+ * **Raised again for Issue #1521** (the email test send): +1,440 B (396,550 ->
+ * 397,990), measured 397,912 locally. One form handler in the existing
+ * `/admin/email-senders` script (the masked-recipient label, the confirmation
+ * and the error mapping); nothing is duplicated, the confirmation, the key
+ * source and the request are the shared client modules. 78 B of margin for the
+ * local/CI build difference. Stacked on #1162 (PR #1523): rebase onto `main`
+ * once that lands and re-measure.
+ *
+ * Rebase note: `main` had moved to 410,845 B, so this branch's own raise
+ * (+1,440 B, written against 396,550 B) is stacked on it, giving
+ * 412,285 B; the gate re-measures the combined bundle.
+ *
+ * Rebase note: `main` had moved to 413,220 B, so this branch's own raise
+ * (+1,440 B, written against 410,845 B) is stacked on it, giving
+ * 414,660 B; the gate re-measures the combined bundle.
+ *
+ * **Raised for the #1166 write screens** (create, edit, restore, merge review,
+ * conversion): +6,255 B (388,085 -> 394,340), measured 394,200 B on a clean
+ * build (`main` sat at 387,945 B), margin 140 B as above. Five page scripts,
+ * each on its own screen only (`/admin/crm-leads/new`, `/deleted`, and under a
+ * lead `/edit`, `/merge`, `/conversion`), about 1,250 B apiece: each reads its
+ * form, sends ONE or TWO idempotent writes and maps the API's error codes to
+ * the sentences the server translated. The lifecycle is the shared
+ * `admin-form-client.ts`, the key source the shared `admin-idempotency-key.ts`,
+ * the confirmation the shared `confirm-dialog-client.ts`, and the three helpers
+ * the screens have in common live once in `crm-leads-write-client.ts`
+ * (`readMessages`, `failureText`, `createInstantSource`), so there is no
+ * per-screen duplication left to recover. The list and detail ship no new
+ * script (a link is markup).
+ *
+ * Rebase note: `main` had moved to 393,025 B, so this branch's own raise
+ * (+6,255 B, written against 388,085 B) is stacked on it, giving
+ * 399,280 B; the gate re-measures the combined bundle.
+ *
+ * Rebase note: `main` had moved to 400,900 B, so this branch's own raise
+ * (+6,255 B, written against 393,025 B) is stacked on it, giving
+ * 407,155 B; the gate re-measures the combined bundle.
+ *
+ * Rebase note: `main` had moved to 414,660 B, so this branch's own raise
+ * (+6,255 B, written against 400,900 B) is stacked on it, giving
+ * 420,915 B; the gate re-measures the combined bundle.
+ *
+ * **Raised for Issue #1477 part 2** (the submission reveal control): +1,990 B
+ * (393,025 -> 395,015), measured 394,897 B on a clean build of `main` plus this
+ * change, margin 118 B. All of it is in the `/admin/website-engagement/[id]`
+ * page script (the confirmed reveal POST, the text-only panel, its Hide, timeout
+ * and `pagehide` clearing, and the pure error/field model
+ * `website-engagement-reveal-model.ts`) plus one CSS rule for the message. The
+ * lifecycle is the shared `admin-form-client.ts` and the confirmation the shared
+ * `confirm-dialog-client.ts`, so there is no per-screen duplication to recover.
+ * Issue #1477 part 1 (PR #1489) raises the same constant for the sources screen:
+ * whichever merges second re-measures and stacks the two raises.
+ *
+ * Rebase note: `main` had moved to 414,660 B, so this branch's own raise
+ * (+1,990 B, written against 393,025 B) is stacked on it, giving
+ * 416,650 B; the gate re-measures the combined bundle.
+ *
+ * Rebase note: `main` had moved to 420,915 B, so this branch's own raise
+ * (+1,990 B, written against 414,660 B) is stacked on it, giving
+ * 422,905 B; the gate re-measures the combined bundle.
+ *
+ * **Raised for Issue #1486** (the crm_follow_up rule editor's pickers): about +1,734 B
+ * (406,260 -> 407,994, main sitting within its own 140 B margin), measured 407,854 B on a clean build. The cost is the
+ * four server-rendered selects (assignee, escalation recipient, pipeline filter,
+ * sample pipeline) and the page script's one `initPicker` loop: a paged GET of
+ * `rules/eligible-staff` / `rules/pipeline-options`, options written with
+ * `textContent`, and the saved value kept selectable; the option rules
+ * themselves are the pure, unit-tested `src/lib/ui/crm-follow-up-picker.ts`.
+ * It replaces four typed-id text boxes. Margin 140 B, as above.
+ *
+ * Rebase note: `main` had moved to 422,905 B, so this branch's own raise
+ * (+1,734 B, written against 406,260 B) is stacked on it, giving
+ * 424,639 B; the gate re-measures the combined bundle.
+ *
+ * **Issue #1461 (per-module allowances).** The effective APP budget is
+ * `APP_BUDGET_BYTES` PLUS the `clientAssetAllowance.appBytes` the registered
+ * modules declare on their descriptors (see `collectModuleAllowances`), so a
+ * module that ships a screen script stops editing THIS number and the rebase
+ * notes above stop colliding. This figure fell by 7,356 B (406,995 ->
+ * 399,639) when two raises moved onto their owners: `website_engagement`
+ * (+5,360 B, #1477) and `omnichannel_inbox` (+1,996 B = 735 B for #1164 +
+ * 1,261 B for #1486). The sum is unchanged, 406,995 B, which
+ * `tests/client-asset-budget.test.ts` pins. The remaining history above is
+ * left in place; migrating more raises is a per-module follow-up that must keep
+ * that sum.
+ *
+ * Rebase note: `main` had moved to 424,639 B, so this branch's own raise
+ * (+-7,356 B, written against 406,995 B) is stacked on it, giving
+ * 417,283 B; the gate re-measures the combined bundle.
  */
 /**
  * **Raised to 254,500 B in awcms-one (subtree sync of awcms#813, issue
@@ -1672,8 +1841,19 @@ export const READER_BUDGET_BYTES = 39_000;
  * ceiling is 438,500 B (measured + 126 B margin, the same convention as
  * every raise above). Tighten on the next screen if the real total sits
  * well below this.
+ *
+ * **Carried here as 454,883 B at the 6 December 2026 sync (omes-web, upstream
+ * `ee22dc24`)** — upstream moved 400,900 → 417,283 B across this window (the
+ * website-engagement sources and reveal screens, the e-mail queue, webhook and
+ * test-send screens, the CRM lead write screens, the platform claim-release
+ * screen and the inbox live counts, see upstream's own docblock lineage above),
+ * a +16,383 B delta. Per AGENTS.md's divergence rule it is added to this
+ * repo's figure: 438,500 + 16,383 = 454,883 B. Upstream's per-module
+ * `clientAssetAllowance` (contract 4.11.0, Issue #1461) is deliberately not
+ * used for `commerce` yet; the CI build measures the real total, and this
+ * ceiling is tightened to measured + margin if it sits well above it.
  */
-export const APP_BUDGET_BYTES = 438_500;
+export const APP_BUDGET_BYTES = 454_883;
 
 /**
  * Largest file at baseline 16,800 B (2026-08-05) + 25% was 21,000 B.
@@ -1807,6 +1987,102 @@ export const FONT_BUDGET_BYTES = 112_000;
  * `css/public-content.css` — which readers do download — would go uncounted
  * against anything at all.
  */
+/**
+ * Issue #1461 — the central CEILINGS on what module descriptors may add to the
+ * APP budget through `clientAssetAllowance`.
+ *
+ * A descriptor can only ADD room under these; neither is reachable from a
+ * descriptor, so a module cannot widen its own cap. They bound the two ways a
+ * declaration could swallow the gate: one module declaring an absurd figure,
+ * and many modest declarations summing to a budget that detects nothing.
+ * Raising either is a reviewed edit HERE, with a reason.
+ *
+ * What an allowance can NOT touch: the READER budget (ADR-0101: what a public
+ * visitor downloads stays as tight as ever), the FONT budget, and the per-file
+ * ceilings. Only the APP audience (admin, auth, landing) has module-level room.
+ */
+export const MODULE_ASSET_ALLOWANCE_CEILING_BYTES = 12_000;
+export const TOTAL_MODULE_ASSET_ALLOWANCE_CEILING_BYTES = 120_000;
+
+/** Shortest accepted `reason`: long enough to name the screen/feature. */
+export const MODULE_ASSET_ALLOWANCE_MIN_REASON_LENGTH = 20;
+
+export type AllowanceModule = {
+  key: string;
+  clientAssetAllowance?: ModuleClientAssetAllowance;
+};
+
+export type AllowanceSummary = {
+  /** Sum of every VALID declared allowance. */
+  totalBytes: number;
+  /** One line per refused declaration; the gate fails when non-empty. */
+  problems: string[];
+};
+
+/**
+ * Sums the registered modules' allowances, refusing a malformed or over-ceiling
+ * declaration. A refused declaration contributes NOTHING (fail closed: the
+ * budget stays as tight as it would be without it) and is reported.
+ *
+ * Pure and exported so the tests drive it with planted modules.
+ */
+export function collectModuleAllowances(
+  modules: readonly AllowanceModule[],
+  ceilings: {
+    perModuleBytes: number;
+    totalBytes: number;
+  } = {
+    perModuleBytes: MODULE_ASSET_ALLOWANCE_CEILING_BYTES,
+    totalBytes: TOTAL_MODULE_ASSET_ALLOWANCE_CEILING_BYTES
+  }
+): AllowanceSummary {
+  const problems: string[] = [];
+  let totalBytes = 0;
+
+  for (const module of modules) {
+    const allowance = module.clientAssetAllowance;
+    if (allowance === undefined) continue;
+
+    const { appBytes, reason } = allowance;
+
+    if (!Number.isSafeInteger(appBytes) || appBytes <= 0) {
+      problems.push(
+        `module ${module.key}: clientAssetAllowance.appBytes must be a positive integer, got ${String(appBytes)}.`
+      );
+      continue;
+    }
+
+    if (appBytes > ceilings.perModuleBytes) {
+      problems.push(
+        `module ${module.key}: clientAssetAllowance.appBytes ${appBytes} exceeds the per-module ceiling of ${ceilings.perModuleBytes} (MODULE_ASSET_ALLOWANCE_CEILING_BYTES in scripts/client-asset-budget.ts). A descriptor cannot raise its own cap.`
+      );
+      continue;
+    }
+
+    if (
+      typeof reason !== "string" ||
+      reason.trim().length < MODULE_ASSET_ALLOWANCE_MIN_REASON_LENGTH
+    ) {
+      problems.push(
+        `module ${module.key}: clientAssetAllowance.reason must say what the weight bought (at least ${MODULE_ASSET_ALLOWANCE_MIN_REASON_LENGTH} characters).`
+      );
+      continue;
+    }
+
+    totalBytes += appBytes;
+  }
+
+  if (totalBytes > ceilings.totalBytes) {
+    problems.push(
+      `the module allowances sum to ${totalBytes} B, over the central ceiling of ${ceilings.totalBytes} B (TOTAL_MODULE_ASSET_ALLOWANCE_CEILING_BYTES). Many modest declarations must not add up to a budget that detects nothing.`
+    );
+    // Over the sum ceiling the allowances count for nothing at all.
+    totalBytes = 0;
+  }
+
+  return { totalBytes, problems };
+}
+
 export type Audience = "reader" | "app" | "font";
 
 export type ClientAsset = { path: string; bytes: number };
@@ -1819,6 +2095,13 @@ export type Budget = {
   fontBudgetBytes: number;
   perFileBudgetBytes: number;
   perFileCssBudgetBytes: number;
+  /**
+   * Issue #1461 — module-declared room for the APP audience, from
+   * `collectModuleAllowances`. Omitted = 0 = exactly the budget as it was.
+   */
+  moduleAppAllowanceBytes?: number;
+  /** Refused allowance declarations; any entry fails the gate. */
+  moduleAllowanceProblems?: readonly string[];
 };
 
 export type BudgetReport = {
@@ -1830,6 +2113,10 @@ export type BudgetReport = {
   overReader: boolean;
   overApp: boolean;
   overFont: boolean;
+  /** `appBudgetBytes` plus the module allowances actually applied. */
+  effectiveAppBudgetBytes: number;
+  moduleAppAllowanceBytes: number;
+  moduleAllowanceProblems: string[];
   /** Each carries the budget it broke, so the message can name the right one. */
   oversizedFiles: (ClientAsset & { budgetBytes: number })[];
   /** `public/` files present in the build but absent from the registry. */
@@ -1984,7 +2271,11 @@ export function evaluateBudget(
   );
 
   const overReader = readerBytes > budget.readerBudgetBytes;
-  const overApp = appBytes > budget.appBudgetBytes;
+  const moduleAppAllowanceBytes = budget.moduleAppAllowanceBytes ?? 0;
+  const moduleAllowanceProblems = [...(budget.moduleAllowanceProblems ?? [])];
+  const effectiveAppBudgetBytes =
+    budget.appBudgetBytes + moduleAppAllowanceBytes;
+  const overApp = appBytes > effectiveAppBudgetBytes;
   const overFont = fontBytes > budget.fontBudgetBytes;
 
   /*
@@ -2013,6 +2304,7 @@ export function evaluateBudget(
       !overReader &&
       !overApp &&
       !overFont &&
+      moduleAllowanceProblems.length === 0 &&
       oversizedFiles.length === 0 &&
       undeclared.length === 0 &&
       missing.length === 0,
@@ -2023,6 +2315,9 @@ export function evaluateBudget(
     overReader,
     overApp,
     overFont,
+    effectiveAppBudgetBytes,
+    moduleAppAllowanceBytes,
+    moduleAllowanceProblems,
     oversizedFiles,
     undeclared,
     missing,
@@ -2068,11 +2363,18 @@ export function formatFailure(
   if (report.overApp) {
     lines.push(
       `  - APP assets ${formatBytes(report.appBytes)} exceed the budget of ` +
-        `${formatBytes(budget.appBudgetBytes)}. That is the admin, auth and ` +
-        "landing surface. Before raising APP_BUDGET_BYTES, check whether the " +
+        `${formatBytes(report.effectiveAppBudgetBytes)} (${formatBytes(budget.appBudgetBytes)} central + ` +
+        `${formatBytes(report.moduleAppAllowanceBytes)} declared by modules). That is the admin, auth and ` +
+        "landing surface. A module that ships a screen script declares its own " +
+        "room with `clientAssetAllowance` on its descriptor (Issue #1461) " +
+        "instead of editing the central figure. Before raising either, check whether the " +
         "growth is per-screen duplication — Issue #552 recovered 22,700 B by " +
         "moving a hand-copied lifecycle into src/lib/ui/admin-form-client.ts."
     );
+  }
+
+  for (const problem of report.moduleAllowanceProblems) {
+    lines.push(`  - ${problem}`);
   }
 
   if (report.overFont) {
@@ -2141,13 +2443,27 @@ function isMissingDirectory(error: unknown): boolean {
   );
 }
 
+/** The registered modules' allowances, as the two `Budget` fields (Issue #1461). */
+function moduleAllowanceBudget(): Pick<
+  Budget,
+  "moduleAppAllowanceBytes" | "moduleAllowanceProblems"
+> {
+  const summary = collectModuleAllowances(listModules());
+
+  return {
+    moduleAppAllowanceBytes: summary.totalBytes,
+    moduleAllowanceProblems: summary.problems
+  };
+}
+
 async function main(): Promise<void> {
   const budget: Budget = {
     readerBudgetBytes: READER_BUDGET_BYTES,
     appBudgetBytes: APP_BUDGET_BYTES,
     fontBudgetBytes: FONT_BUDGET_BYTES,
     perFileBudgetBytes: PER_FILE_BUDGET_BYTES,
-    perFileCssBudgetBytes: PER_FILE_CSS_BUDGET_BYTES
+    perFileCssBudgetBytes: PER_FILE_CSS_BUDGET_BYTES,
+    ...moduleAllowanceBudget()
   };
 
   let measurement: Measurement;
@@ -2185,7 +2501,9 @@ async function main(): Promise<void> {
       `${formatBytes(report.readerBytes)} within ` +
       `${formatBytes(budget.readerBudgetBytes)}; app ` +
       `${formatBytes(report.appBytes)} within ` +
-      `${formatBytes(budget.appBudgetBytes)}; fonts ` +
+      `${formatBytes(report.effectiveAppBudgetBytes)} (central ` +
+      `${formatBytes(budget.appBudgetBytes)} + module allowances ` +
+      `${formatBytes(report.moduleAppAllowanceBytes)}); fonts ` +
       `${formatBytes(report.fontBytes)} within ` +
       `${formatBytes(budget.fontBudgetBytes)}; largest script within ` +
       `${formatBytes(budget.perFileBudgetBytes)} and largest stylesheet ` +

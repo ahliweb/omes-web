@@ -231,6 +231,17 @@ export const REVIEWED_PERMISSIVE_POLICIES: readonly ReviewedPermissivePolicy[] =
       "r",
       "awcms_channel_claim_locator"
     ),
+    // sql/432 (Issue #1482): the trigger owner writes the version of whichever
+    // tenant's policies changed, with or without a tenant context (a migration
+    // has none). Only the pinned trigger body can act as this role.
+    REVIEWED_NARROW(
+      "awcms_abac_policy_versions",
+      "awcms_abac_policy_versions_bump",
+      "*",
+      "awcms_abac_policy_version_bump",
+      "true",
+      "true"
+    ),
     REVIEWED_NARROW(
       "awcms_delegated_access_grants",
       "awcms_delegated_access_grants_delegated_expiry_sweep",
@@ -256,6 +267,15 @@ export const REVIEWED_PERMISSIVE_POLICIES: readonly ReviewedPermissivePolicy[] =
       "awcms_identities_principal_reach_read",
       "r",
       "awcms_principal_reach"
+    ),
+    // sql/485 (Issue #1644): the owner of the "end all my sessions in every
+    // tenant" function finds the caller's identities in other tenants. Only
+    // the pinned function body can act as this role.
+    REVIEWED_NARROW(
+      "awcms_identities",
+      "awcms_identities_session_containment_read",
+      "r",
+      "awcms_session_containment"
     ),
     REVIEWED_NARROW(
       "awcms_partner_managed_tenants",

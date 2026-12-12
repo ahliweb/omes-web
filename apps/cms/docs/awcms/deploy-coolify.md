@@ -273,7 +273,7 @@ docker run --rm --network container:<container-db> \
   -v /opt/awcms/deploy/backup:/scripts:ro \
   -e DATABASE_URL="postgres://<owner>:<pw>@127.0.0.1:5432/<db>" \
   -e BACKUP_DIR=/backup \
-  postgres:18.6 bash /scripts/backup-postgres.sh
+  postgres:18.7 bash /scripts/backup-postgres.sh
 
 # 2. prove the dump really can be restored — a verify-only drill:
 #    restore into a throwaway database, inspect it, then DROP it.
@@ -282,7 +282,7 @@ docker run --rm --network container:<container-db> \
   -v /var/backups/awcms:/backup \
   -v /opt/awcms/deploy/backup:/scripts:ro \
   -e DATABASE_URL="postgres://<owner>:<pw>@127.0.0.1:5432/<db>" \
-  postgres:18.6 bash /scripts/restore-postgres.sh /backup/awcms_<db>_<timestamp>.dump
+  postgres:18.7 bash /scripts/restore-postgres.sh /backup/awcms_<db>_<timestamp>.dump
 ```
 
 Step 2 is not optional: `backup-postgres.sh` only proves **the file** is readable, `restore-postgres.sh` is what proves **its contents** become a database again — including that tables with `FORCE ROW LEVEL SECURITY` survive the round-trip. Tenant isolation lost during a restore is a silent failure: everything looks healthy, and not one tenant is separated. The role in `DATABASE_URL` is the same **owner/privileged** role that runs migrations (the drill creates and drops its own scratch database), not `awcms_app`. Record the dump file name, its `sha256`, and the drill time in the deploy notes. Full procedure with its migration context: [`database-migrations.md`](database-migrations.md) §Step 0.
@@ -309,7 +309,7 @@ cd /opt/awcms-jobs && bun install --frozen-lockfile --production
 docker run --rm --network container:<container-db> \
   -v /opt/awcms-jobs:/app -w /app \
   --env-file /opt/awcms-jobs/.env.jobs \
-  oven/bun:1.3.14-alpine \
+  oven/bun:1.4.5-alpine \
   bun run email:dispatch
 ```
 
@@ -368,6 +368,20 @@ Both generated files carry the same `# awcms-jobs-env-fingerprint:` line, a dige
 Regenerate with `bun run jobs:env-allowlist:generate`; `bun run jobs:env-allowlist:check` (part of `bun run check`) fails when either file is stale. `tests/jobs-env-scoped-reach.test.ts` traces each package script's imports and fails when a job that reaches a reader of a scoped secret is not granted it (the job would silently take the code default), when a granted job cannot reach one (a stale grant), or when a web-only secret is reachable from a job. Run an operator CLI that needs a scoped secret (for example `push:auth-secret:rekey`) through `run-job.sh` as usual; commands that need web-only variables (`config:validate`, `security:readiness`, `telegram:webhook:register`) run with the deployment's full environment instead.
 
 **Operator-only commands are refused by `run-job.sh` (Issue #1131).** `bench:booking`, `config:validate`, `security:readiness`, `subject-data:coverage:check` and `telegram:webhook:register` (`OPERATOR_ONLY_TARGETS` in the generator) need a variable the runner never copies, or are CI gates. In a job container `security:readiness` cannot resolve the platform tenant and prints a report that looks real, so `ops/run-job.sh <target>` now exits 1 for them before it calls docker, and names the reason. The list is a generated block inside `run-job.sh` between `# BEGIN GENERATED` and `# END GENERATED` markers (regenerate with `bun run jobs:env-allowlist:generate`; `bun run jobs:env-allowlist:check` fails when it is stale), so replace `run-job.sh` from the same release as the env files. The runner also refuses a target that is not a plain package-script name (a path such as `./scripts/security-readiness.ts`, an option or anything containing spaces or `;`), because `bun run <path>` would otherwise run a file past the by-name refusal. Run these commands with the deployment's full environment, as before.
+
+### Job-only secret file for `social-publishing:token-exchange` (ADR-0174 slice S2)
+
+The web application refuses to start with `SOCIAL_META_APP_SECRET` (or `_NEXT`) or `SOCIAL_TOKEN_DATABASE_URL` in its environment, and the runner copies a job's secrets from the web container, so these three never reach the job that way. For this one dedicated-role job the runner reads a host file instead:
+
+`${AWCMS_JOB_SECRET_DIR:-/etc/awcms/job-secrets}/social-publishing:token-exchange.env`, `NAME=value` lines, owner = the user that runs `run-job.sh`, **mode 0600 or stricter**:
+
+```
+SOCIAL_TOKEN_DATABASE_URL=postgres://awcms_social_token:<secret>@<host>:5432/awcms   # required
+SOCIAL_META_APP_SECRET=<meta app secret>                                            # optional
+SOCIAL_META_APP_SECRET_NEXT=<rotation value>                                        # optional
+```
+
+The runner **refuses** (exit non-zero, naming the file or variable, never a value) when the file is missing or a symlink, its mode lets group or other in (or sets an execute bit), its owner is not the runner's user, a line is malformed or has a CR, a variable outside the three above appears (`DATABASE_URL`, `WORKER_DATABASE_URL` and `SETUP_DATABASE_URL` get their own message), a variable repeats, or `SOCIAL_TOKEN_DATABASE_URL` is absent or blank. Values are appended to the runner's 0600 temporary env file and handed to the job container through `--env-file`; they are never echoed, logged or placed on a command line. No other job reads the directory. The list lives in `JOB_SECRET_FILE` in `scripts/jobs-env-allowlist.ts` (only a dedicated-role job may be listed); `tests/jobs-runner-secret-file.test.ts` runs the real runner against a fake `docker`. Install: `install -d -m 0700 /etc/awcms/job-secrets` and create the file with `umask 077`.
 
 ### The jobs image carries the runner and both env files; the runner refuses on drift (Issue #1131, L5)
 

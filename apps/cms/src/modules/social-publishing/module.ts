@@ -214,6 +214,19 @@ export const socialPublishingModule = defineModule({
         "Switch automatic publishing and the approval requirement for this tenant (high-risk, audited at warning)"
     }
   ],
+  environment: {
+    rules: [
+      // ADR-0174 slice S2; moved from the central RULES by Issue #1466. The
+      // Facebook exchange switch (default off, refused in production until Meta
+      // app review, Q10; the cross-rule stays in validate-env.ts) and the public
+      // Meta app id. The token job's own login (SOCIAL_TOKEN_DATABASE_URL) stays
+      // central beside the other dedicated-role logins, and the app SECRET is
+      // deliberately not a rule: config:validate refuses it in the web
+      // application's environment.
+      { name: "SOCIAL_TOKEN_FACEBOOK_EXCHANGE_ENABLED", type: "bool" },
+      { name: "SOCIAL_META_APP_ID", type: "string" }
+    ]
+  },
   jobs: [
     {
       command: "bun run social-publishing:dispatch",
@@ -226,7 +239,21 @@ export const socialPublishingModule = defineModule({
         "Drain the due social publish queue (claim lease, per-account fair share and daily cap, account re-check, provider call outside any transaction, retry/backoff, per-account circuit breaker) for every active tenant.",
       recommendedSchedule: "Every 2 minutes via cron/systemd timer.",
       environmentNotes:
-        'No-op when SOCIAL_PUBLISHING_ENABLED is not "true" and publishes nothing until a provider adapter is registered. Holds NO key ring and is composed with a credential port that refuses every request until the first connector brings the credential path under a separate DB role (ADR-0157 section 6). Requires outbound HTTPS to the providers; on an offline/LAN deployment it stays a no-op.',
+        'No-op when SOCIAL_PUBLISHING_ENABLED is not "true". Connects ONLY as the dedicated role awcms_social_dispatch through SOCIAL_PUBLISHING_DATABASE_URL (no fallback; the role ships NOLOGIN, must be a member of no other role, and is checked at start) and holds CHANNEL_SECRETS_ENCRYPTION_KEYS, but composes the credential path only when SOCIAL_PUBLISHING_FACEBOOK_ENABLED="true" (default off: every credential request is refused and nothing is decrypted). ADR-0157 section 6. Requires outbound HTTPS to the providers; on an offline/LAN deployment it stays a no-op.',
+      safeInOfflineLan: true
+    },
+    {
+      command: "bun run social-publishing:token-exchange",
+      schedule: {
+        mode: "cron",
+        expression: "* * * * *",
+        backlog: "bounded"
+      },
+      purpose:
+        "Finish OAuth hand-offs (ADR-0174 slice S2): claim the oldest pending hand-off (code and verifier decrypted then deleted, so a code is exchanged at most once), exchange it with the provider outside any transaction, derive one least-privilege connection per Facebook Page and discard the user token, or fail it; fail hand-offs a crashed run left claimed; revoke Page connections no account claimed within 24 hours, for every active tenant.",
+      recommendedSchedule: "Every minute via cron/systemd timer.",
+      environmentNotes:
+        'No-op when SOCIAL_PUBLISHING_ENABLED is not "true", or when SOCIAL_TOKEN_DATABASE_URL is unset and no connector is switched on. Connects ONLY as the dedicated role awcms_social_token through SOCIAL_TOKEN_DATABASE_URL (no fallback; the role ships NOLOGIN, must be a member of no other role, and is checked at start; it refuses to run next to another database login) and holds CHANNEL_SECRETS_ENCRYPTION_KEYS. Calls a provider only when that connector is switched on: SOCIAL_TOKEN_FACEBOOK_EXCHANGE_ENABLED (default off, refused unless APP_ENV is explicitly development or test, until Meta app review, ADR-0174 Q10) with SOCIAL_META_APP_ID and SOCIAL_META_APP_SECRET, the app secret living in this job only (ADR-0174 Q5). One run at a time (advisory lock). Exits non-zero when a tenant or a connection fails. Requires outbound HTTPS only with a connector on; on an offline/LAN deployment it stays a no-op.',
       safeInOfflineLan: true
     },
     {

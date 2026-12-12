@@ -88,7 +88,7 @@ export const WORKFLOW_CI = ".github/workflows/ci.yml";
 export const WORKFLOW_CHANGESETS = ".github/workflows/changesets.yml";
 
 /** `bun-version:` of the `quality`, `e2e-smoke`, `integration-shards` jobs. */
-export const CI_BUN_CURRENT = "1.4.4";
+export const CI_BUN_CURRENT = "1.4.5";
 /** `bun-version:` of the `minimum-supported` job (`engines.bun >=1.3.0`). */
 export const CI_BUN_MINIMUM = "1.3.0";
 /** Major of the `postgres:<tag>` service image CI uses. */
@@ -124,7 +124,13 @@ export const E2E_STATIC_ENV: Readonly<Record<string, string>> = {
   E2E_OFFICE_CODE: "HQ-E2E",
   E2E_CWV_LAB: "1",
   CHANNEL_ACCOUNTS_ENABLED: "true",
-  E2E_CHANNEL_ACCOUNTS: "1"
+  E2E_CHANNEL_ACCOUNTS: "1",
+  // Issue #1166: the CRM and inbox screens are off by default; `auth.setup.ts`
+  // seeds the rows their dynamic routes need when `E2E_CRM=1`.
+  CRM_LEADS_ENABLED: "true",
+  CRM_FOLLOW_UP_ENABLED: "true",
+  OMNICHANNEL_INBOX_ENABLED: "true",
+  E2E_CRM: "1"
 };
 
 /** The one neutral channel account the workflow seeds by `psql` (Issue #1154). */
@@ -914,7 +920,7 @@ const ASSEMBLE_DATABASE_URL_STEP: NativeStep = {
   kind: "native",
   step: "Assemble DATABASE_URL for this job's Postgres",
   adapted:
-    "CI starts a postgres:18.6 service container and exports DATABASE_URL through $GITHUB_ENV; locally the runner creates a uniquely named throwaway database on the admin server, points DATABASE_URL (and the setup/worker URLs) at it, and drops it when the job ends",
+    "CI starts a postgres:18.7 service container and exports DATABASE_URL through $GITHUB_ENV; locally the runner creates a uniquely named throwaway database on the admin server, points DATABASE_URL (and the setup/worker URLs) at it, and drops it when the job ends",
   async run(run) {
     const adminUrl = run.facts.adminUrl;
     if (!adminUrl)
@@ -1204,6 +1210,13 @@ const e2eServerStep: NativeStep = {
       APP_URL: baseUrl,
       // Generated at run time, as in the workflow: never a committed literal.
       CHANNEL_SECRETS_ENCRYPTION_KEYS: `k1:${Buffer.from(
+        crypto.getRandomValues(new Uint8Array(32))
+      ).toString("base64")}`,
+      // Two DISTINCT rings (the module refuses a shared key), also run-time only.
+      CRM_LEADS_ENCRYPTION_KEYS: `k1:${Buffer.from(
+        crypto.getRandomValues(new Uint8Array(32))
+      ).toString("base64")}`,
+      CRM_LEADS_HASH_KEYS: `h1:${Buffer.from(
         crypto.getRandomValues(new Uint8Array(32))
       ).toString("base64")}`
     };
@@ -1538,7 +1551,7 @@ echo "OK: tidak ada berkas .env yang ter-track."`
       {
         kind: "shell",
         step: "Run DB-gated integration tests (legacy ad-hoc suite)",
-        run: `bun test tests/audit-log-purge.test.ts tests/family-conformance-db.test.ts tests/keyset-pagination-precision-postgres.test.ts tests/mfa-integration.test.ts tests/mfa-login-e2e.test.ts tests/office-directory-postgres.test.ts tests/partner-delegated-access-e2e.test.ts tests/oidc-integration.test.ts tests/openapi-office-response-schema-postgres.test.ts tests/reporting-projection-rebuild-lock.test.ts tests/security-readiness-failclosed.test.ts tests/security-readiness-rls.test.ts tests/security-readiness-worker-setup-grants.test.ts tests/security-readiness-channel-accounts-access.test.ts tests/security-readiness-channel-accounts-claim.test.ts tests/security-readiness-telegram-engagement-dispatch.test.ts tests/security-readiness-payroll-catalog-audit-role.test.ts tests/security-readiness-schema-create-and-tenant-policy.test.ts tests/security-readiness-view-rls-bypass.test.ts tests/security-readiness-worker-credential-columns.test.ts tests/sync-hmac-versioned.test.ts tests/tenant-selection-e2e.test.ts tests/turnstile-login-e2e.test.ts tests/workflow-approval-concurrency.test.ts`
+        run: `bun test tests/audit-log-purge.test.ts tests/family-conformance-db.test.ts tests/keyset-pagination-precision-postgres.test.ts tests/mfa-integration.test.ts tests/mfa-login-e2e.test.ts tests/office-directory-postgres.test.ts tests/partner-delegated-access-e2e.test.ts tests/oidc-integration.test.ts tests/openapi-office-response-schema-postgres.test.ts tests/reporting-projection-rebuild-lock.test.ts tests/security-readiness-failclosed.test.ts tests/security-readiness-email-senders-verify.test.ts tests/security-readiness-email-test-recipients.test.ts tests/security-readiness-rls.test.ts tests/security-readiness-worker-setup-grants.test.ts tests/security-readiness-channel-accounts-access.test.ts tests/security-readiness-channel-accounts-claim.test.ts tests/security-readiness-telegram-engagement-dispatch.test.ts tests/security-readiness-payroll-catalog-audit-role.test.ts tests/security-readiness-schema-create-and-tenant-policy.test.ts tests/security-readiness-view-rls-bypass.test.ts tests/security-readiness-worker-credential-columns.test.ts tests/sync-hmac-versioned.test.ts tests/tenant-selection-e2e.test.ts tests/turnstile-login-e2e.test.ts tests/workflow-approval-concurrency.test.ts`
       }
     ],
     omitted: {

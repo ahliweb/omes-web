@@ -19,9 +19,9 @@ import { describe, expect, test } from "bun:test";
 
 import {
   collectSubjectDescribedTables,
+  collectNoSubjectData,
   collectTables,
   findSubjectCoverageProblems,
-  NO_SUBJECT_DATA,
   TABLES_PREDATING_THE_SUBJECT_RULE
 } from "../scripts/subject-data-coverage-check";
 import { listModules } from "../src/modules";
@@ -46,7 +46,7 @@ describe("the gate is satisfied, and not vacuously", () => {
       findSubjectCoverageProblems({
         tables,
         described: collectSubjectDescribedTables(),
-        noSubjectData: NO_SUBJECT_DATA,
+        noSubjectData: collectNoSubjectData(tables).entries,
         ledger: TABLES_PREDATING_THE_SUBJECT_RULE
       })
     ).toEqual([]);
@@ -427,9 +427,17 @@ describe("the contract version records the addition", () => {
     // one-hop path to the subject through a parent row. Optional, so MINOR.
     // 4.7.0 (ADR-0164) adds `emailTemplateCategories` and `whatsappTemplates`;
     // likewise nothing here.
-    // 4.8.0 adds further optional fields; likewise nothing here.
-    // 4.9.0 (awcms-one Issue #117, renumbered from 4.2.0) adds the optional
-    // dimensional-projection fields; MINOR again and unrelated to subject data.
-    expect(MODULE_CONTRACT_VERSION).toBe("4.9.0");
+    // 4.10.0 (Issue #1524) adds `ModulePublicFormChallengeProvider.sharedBurnLedger`;
+    // likewise nothing here.
+    // 4.11.0 (Issue #1461) adds `clientAssetAllowance`; likewise nothing here.
+    // 4.12.0 (Issue #1462) adds `ModuleNavigationEntry.label`; likewise nothing here.
+    // 4.13.0 (Issue #1463) adds `ModuleDescriptor.screensPending`; likewise nothing here.
+    // 4.14.0 (Issue #1465) adds `ModuleDescriptor.registerAfter`; likewise nothing here.
+    // 4.15.0 (Issue #1466) adds `ModuleDescriptor.environment`; likewise nothing here.
+    // 4.16.0 (Issue #1467) adds `ModuleDescriptor.exemptions`; likewise nothing here.
+    // 4.17.0 (Issue #1469) adds `ModuleDescriptor.harnessHooks`; likewise nothing here.
+    // 4.18.0 (Issue #1470) adds `ModuleDescriptor.migrationSettings`; likewise nothing here.
+    // 4.19.0 (Issue #1471) adds `ModuleDescriptor.expectedPrivileges`; likewise nothing here.
+    expect(MODULE_CONTRACT_VERSION).toBe("4.19.0");
   });
 });

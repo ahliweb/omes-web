@@ -10233,6 +10233,9 @@ msgstr "Seluruh tenant"
 msgid "Scope: {type}"
 msgstr "Cakupan: {type}"
 
+msgid "Account claims"
+msgstr "Klaim akun"
+
 msgid "Channel accounts"
 msgstr "Akun kanal"
 
@@ -10557,6 +10560,99 @@ msgstr "Masukkan kode enam digit saat ini, lalu ganti kredensial sekali lagi."
 msgid "This tenant has more accounts than this screen loads. Showing the newest {count}. The provider and status filters cover every account; search covers only these. The API lists the rest."
 msgstr "Tenant ini memiliki lebih banyak akun daripada yang dimuat layar ini. Menampilkan {count} terbaru. Filter penyedia dan status mencakup semua akun; pencarian hanya mencakup yang ditampilkan. API menampilkan sisanya."
 
+msgid "This tenant has more provider connections than this screen loads. Showing the newest {count}. The API lists the rest."
+msgstr "Tenant ini memiliki lebih banyak koneksi penyedia daripada yang dimuat layar ini. Menampilkan {count} terbaru. API menampilkan sisanya."
+
+msgid "10 to 500 characters: how you verified the real owner. No email address or phone number."
+msgstr "10 sampai 500 karakter: bagaimana Anda memverifikasi pemilik sebenarnya. Tanpa alamat email atau nomor telepon."
+
+msgid "A child account of the holder still holds a claim of its own; release that one by its own id first."
+msgstr "Akun anak milik pemegang masih memegang klaimnya sendiri; lepaskan klaim itu lebih dulu dengan id-nya sendiri."
+
+msgid "Abuse confirmed"
+msgstr "Penyalahgunaan terkonfirmasi"
+
+msgid "Channel accounts are switched off on this deployment, so no claim can be released."
+msgstr "Akun kanal dimatikan pada deployment ini, sehingga tidak ada klaim yang dapat dilepaskan."
+
+msgid "Check the fields: the reason needs 10 to 500 characters without an email address or phone number, and the ticket reference looks like TKT-1215."
+msgstr "Periksa isian: alasan perlu 10 sampai 500 karakter tanpa alamat email atau nomor telepon, dan referensi tiket berbentuk TKT-1215."
+
+msgid "Choose…"
+msgstr "Pilih…"
+
+msgid "Could not release the claim. Please try again."
+msgstr "Klaim tidak dapat dilepaskan. Silakan coba lagi."
+
+msgid "Enter the current six-digit code, then release the claim again."
+msgstr "Masukkan kode enam digit saat ini, lalu lepaskan klaim sekali lagi."
+
+msgid "External id"
+msgstr "Id eksternal"
+
+msgid "No live claim is held for that provider, kind and external id."
+msgstr "Tidak ada klaim aktif untuk penyedia, jenis, dan id eksternal itu."
+
+msgid "Ownership dispute resolved"
+msgstr "Sengketa kepemilikan diselesaikan"
+
+msgid "Platform operators only. An external account id is held by one tenant; when the wrong tenant holds it, verify the real owner out of band, then release the claim here."
+msgstr "Hanya operator platform. Satu id akun eksternal dipegang oleh satu tenant; bila tenant yang salah memegangnya, verifikasi pemilik sebenarnya di luar sistem, lalu lepaskan klaim di sini."
+
+msgid "Provider and account kind"
+msgstr "Penyedia dan jenis akun"
+
+msgid "Reason (your audit trail only)"
+msgstr "Alasan (hanya di jejak audit Anda)"
+
+msgid "Reason code"
+msgstr "Kode alasan"
+
+msgid "Registered in error"
+msgstr "Terdaftar karena kekeliruan"
+
+msgid "Release a claim"
+msgstr "Lepaskan klaim"
+
+msgid "Release a contested account claim"
+msgstr "Lepaskan klaim akun yang disengketakan"
+
+msgid "Release claim"
+msgstr "Lepaskan klaim"
+
+msgid "Releasing a claim needs two-factor authentication. Turn it on under your account first."
+msgstr "Melepaskan klaim memerlukan autentikasi dua faktor. Aktifkan lebih dulu di akun Anda."
+
+msgid "That code is not right. Check it and try again; the form is unchanged."
+msgstr "Kode itu tidak tepat. Periksa lalu coba lagi; formulir tidak berubah."
+
+msgid "The claim was released. The holder's account is ended and its credential erased; the real owner can register and verify the account now."
+msgstr "Klaim dilepaskan. Akun pemegang diakhiri dan kredensialnya dihapus; pemilik sebenarnya kini dapat mendaftarkan dan memverifikasi akun itu."
+
+msgid "The two external ids do not match. Nothing was changed."
+msgstr "Kedua id eksternal tidak sama. Tidak ada yang diubah."
+
+msgid "This ends the holder's account (soft delete), erases its stored credential and webhook secrets, and writes a critical audit entry in your trail and a warning entry in the holder's trail. It does not decide who is right: you must have verified the claimant yourself."
+msgstr "Ini mengakhiri akun pemegang (soft delete), menghapus kredensial dan rahasia webhook yang tersimpan, serta menulis entri audit kritis di jejak Anda dan entri peringatan di jejak pemegang. Ini tidak memutuskan siapa yang benar: Anda sendiri harus sudah memverifikasi pihak penuntut."
+
+msgid "This page could not be loaded right now. Please try again later."
+msgstr "Halaman ini tidak dapat dimuat saat ini. Silakan coba lagi nanti."
+
+msgid "Ticket reference (optional)"
+msgstr "Referensi tiket (opsional)"
+
+msgid "Too many wrong codes. The factor is locked for a while; the form is unchanged."
+msgstr "Terlalu banyak kode salah. Faktor dikunci sementara; formulir tidak berubah."
+
+msgid "Type the external id again to confirm"
+msgstr "Ketik ulang id eksternal untuk konfirmasi"
+
+msgid "Uppercase prefix, hyphen and number. It is visible in the holder's audit trail."
+msgstr "Awalan huruf kapital, tanda hubung, dan angka. Terlihat di jejak audit pemegang."
+
+msgid "You do not have permission to release account claims."
+msgstr "Anda tidak memiliki izin untuk melepaskan klaim akun."
+
 msgid "Your role may write credentials, but the form is withheld: writing one needs two-factor authentication enrolled on your account, or a policy denies it."
 msgstr "Peran Anda boleh menulis kredensial, tetapi formulirnya ditahan: menulis kredensial memerlukan autentikasi dua faktor yang terdaftar pada akun Anda, atau sebuah kebijakan menolaknya."
 
@@ -10620,9 +10716,6 @@ msgstr "Siapa saja"
 
 msgid "Any response state"
 msgstr "Semua status respons"
-
-msgid "Applies to the whole tenant and replaces the active default. A policy for one business scope is written through the API."
-msgstr "Berlaku untuk seluruh tenant dan menggantikan kebijakan bawaan yang aktif. Kebijakan untuk satu lingkup bisnis ditulis lewat API."
 
 msgid "Assigned"
 msgstr "Ditugaskan"
@@ -10824,9 +10917,6 @@ msgstr "Huruf kecil, angka, tanda hubung, atau garis bawah."
 
 msgid "Monday"
 msgstr "Senin"
-
-msgid "New default policy"
-msgstr "Kebijakan bawaan baru"
 
 msgid "Newest inbound first. A conversation here is a work item over an opaque reference: to read or answer the customer, use the channel it arrived through, then record the response on the conversation."
 msgstr "Masuk terbaru lebih dulu. Percakapan di sini adalah butir kerja atas referensi buram: untuk membaca atau menjawab pelanggan, gunakan kanal tempat percakapan itu masuk, lalu catat responsnya pada percakapan."
@@ -11067,9 +11157,6 @@ msgstr "Pengirim tenant adalah default; pengirim deployment hanya dipakai bila s
 
 msgid "The default sender is not shown to you; the deployment sender is used where a message asks for it."
 msgstr "Pengirim default tidak ditampilkan kepada Anda; pengirim deployment dipakai bila sebuah pesan memintanya."
-
-msgid "A test send needs an allow-listed address and a confirmation step that do not exist yet."
-msgstr "Kirim uji memerlukan alamat dalam daftar izin dan langkah konfirmasi yang belum tersedia."
 
 msgid "{balance} credits"
 msgstr "{balance} kredit"
@@ -11700,8 +11787,8 @@ msgstr "Email (tersamar)"
 msgid "Phone (masked)"
 msgstr "Telepon (tersamar)"
 
-msgid "The full contact details and message are not shown on this screen. Reading them is a separate, audited permission available through the API."
-msgstr "Detail kontak lengkap dan pesan tidak ditampilkan di layar ini. Membacanya adalah izin terpisah yang diaudit dan tersedia melalui API."
+msgid "Contact details are masked here. Reading them in full is a separate permission, and every reveal is recorded in the audit log."
+msgstr "Detail kontak disamarkan di sini. Membacanya secara lengkap memerlukan izin tersendiri, dan setiap pengungkapan dicatat dalam log audit."
 
 msgid "Purposes"
 msgstr "Tujuan"
@@ -11771,6 +11858,42 @@ msgstr "Penarikan memerlukan orang yang sedang masuk; kredensial mesin tidak dap
 
 msgid "Withdraw submission"
 msgstr "Tarik kiriman"
+
+msgid "Contact details"
+msgstr "Detail kontak"
+
+msgid "Reveal the full contact details and message of this submission? Every reveal is recorded in the audit log."
+msgstr "Ungkap detail kontak dan pesan lengkap kiriman ini? Setiap pengungkapan dicatat dalam log audit."
+
+msgid "Contact details are now shown."
+msgstr "Detail kontak sekarang ditampilkan."
+
+msgid "Contact details are hidden."
+msgstr "Detail kontak disembunyikan."
+
+msgid "These contact details are not available to you, or no longer exist."
+msgstr "Detail kontak ini tidak tersedia untuk Anda, atau sudah tidak ada."
+
+msgid "This submission was withdrawn and its details are no longer available."
+msgstr "Kiriman ini telah ditarik dan detailnya tidak lagi tersedia."
+
+msgid "This submission carries no contact details."
+msgstr "Kiriman ini tidak memuat detail kontak."
+
+msgid "Could not read the contact details. Please try again."
+msgstr "Detail kontak tidak dapat dibaca. Silakan coba lagi."
+
+msgid "Reveal contact details"
+msgstr "Ungkap detail kontak"
+
+msgid "Revealed contact details"
+msgstr "Detail kontak yang diungkap"
+
+msgid "Shown once. This page does not keep them, and they disappear when you hide them, after a minute, or when you leave the page."
+msgstr "Ditampilkan sekali. Halaman ini tidak menyimpannya, dan detail hilang saat disembunyikan, setelah semenit, atau saat Anda meninggalkan halaman."
+
+msgid "Company"
+msgstr "Perusahaan"
 
 msgid "{count} source"
 msgid_plural "{count} sources"
@@ -12684,8 +12807,8 @@ msgstr "Kosongkan filter agar cocok dengan apa saja. Peristiwa prospek ditugaska
 msgid "The task"
 msgstr "Tugasnya"
 
-msgid "The person's id. They must be an active user of this organisation."
-msgstr "ID orangnya. Ia harus pengguna aktif organisasi ini."
+msgid "Only people who can work follow-up tasks are listed."
+msgstr "Hanya orang yang dapat mengerjakan tugas tindak lanjut yang ditampilkan."
 
 msgid "Due after (working time)"
 msgstr "Jatuh tempo setelah (waktu kerja)"
@@ -12705,8 +12828,8 @@ msgstr "Eskalasi setelah, jam"
 msgid "Escalates after, minutes"
 msgstr "Eskalasi setelah, menit"
 
-msgid "Optional: the person's id. Blank still escalates the task, but no escalation notice is sent."
-msgstr "Opsional: ID orangnya. Bila kosong tugas tetap dieskalasi, tetapi tidak ada pemberitahuan eskalasi yang dikirim."
+msgid "Optional. Blank still escalates the task, but no escalation notice is sent."
+msgstr "Opsional. Bila kosong tugas tetap dieskalasi, tetapi tidak ada pemberitahuan eskalasi yang dikirim."
 
 msgid "Notify when assigned"
 msgstr "Beri tahu saat ditugaskan"
@@ -12726,8 +12849,20 @@ msgstr "Satu tanggal per baris, berformat YYYY-MM-DD."
 msgid "Sample event for the simulation"
 msgstr "Peristiwa contoh untuk simulasi"
 
-msgid "Pipeline id"
-msgstr "ID pipeline"
+msgid "Loading the list…"
+msgstr "Memuat daftar…"
+
+msgid "Could not load the list. Please try again."
+msgstr "Tidak dapat memuat daftar. Silakan coba lagi."
+
+msgid "Nobody is available to pick."
+msgstr "Tidak ada orang yang dapat dipilih."
+
+msgid "There is no active pipeline."
+msgstr "Tidak ada pipeline aktif."
+
+msgid "Saved selection"
+msgstr "Pilihan tersimpan"
 
 msgid "Stage category"
 msgstr "Kategori tahap"
@@ -12740,3 +12875,718 @@ msgstr "Terbitkan revisi"
 
 msgid "Simulate this draft"
 msgstr "Simulasikan draf ini"
+
+msgid "A revoked source cannot be changed."
+msgstr "Sumber yang sudah dicabut tidak dapat diubah."
+
+msgid "Cancel editing"
+msgstr "Batal mengubah"
+
+msgid "Check the form: a code of 2 to 40 lower-case letters, digits, dashes or underscores starting with a letter, a name, a consent copy version, and at least one accepted kind."
+msgstr "Periksa formulir: kode 2 sampai 40 huruf kecil, angka, tanda hubung atau garis bawah yang diawali huruf, sebuah nama, versi teks persetujuan, dan sedikitnya satu jenis yang diterima."
+
+msgid "Copied."
+msgstr "Tersalin."
+
+msgid "Copy this access token now"
+msgstr "Salin token akses ini sekarang"
+
+msgid "Copy token"
+msgstr "Salin token"
+
+msgid "Could not copy. Select the token and copy it by hand."
+msgstr "Gagal menyalin. Pilih token lalu salin secara manual."
+
+msgid "Could not save the source. Please try again."
+msgstr "Sumber tidak dapat disimpan. Silakan coba lagi."
+
+msgid "Edit website"
+msgstr "Ubah situs web"
+
+msgid "I have saved it"
+msgstr "Sudah saya simpan"
+
+msgid "Lower-case letters, digits, dashes and underscores. It cannot be changed afterwards."
+msgstr "Huruf kecil, angka, tanda hubung dan garis bawah. Tidak dapat diubah setelahnya."
+
+msgid "Nothing to change."
+msgstr "Tidak ada yang diubah."
+
+msgid "No website is registered yet."
+msgstr "Belum ada situs web terdaftar."
+
+msgid "One of the chosen hosts is no longer a domain of this tenant. Reload the page."
+msgstr "Salah satu host yang dipilih bukan lagi domain tenant ini. Muat ulang halaman."
+
+msgid "Register a website"
+msgstr "Daftarkan situs web"
+
+msgid "Rotate the token of {name}? The current token stops working immediately, with no grace period, and the website must be given the new one."
+msgstr "Putar token {name}? Token saat ini langsung tidak berlaku, tanpa masa tenggang, dan situs web harus diberi token baru."
+
+msgid "Rotate token"
+msgstr "Putar token"
+
+msgid "Save source"
+msgstr "Simpan sumber"
+
+msgid "Saving needs a signed-in person; a machine credential cannot do it."
+msgstr "Penyimpanan memerlukan orang yang masuk; kredensial mesin tidak dapat melakukannya."
+
+msgid "That source code is already in use."
+msgstr "Kode sumber itu sudah dipakai."
+
+msgid "The action failed. Please try again."
+msgstr "Tindakan gagal. Silakan coba lagi."
+
+msgid "The key configuration for website engagement is not valid on this deployment, so a token cannot be issued."
+msgstr "Konfigurasi kunci untuk interaksi situs web tidak valid pada deployment ini, sehingga token tidak dapat diterbitkan."
+
+msgid "The version label of the consent text this website shows next to its form. It is stored with every submission."
+msgstr "Label versi teks persetujuan yang ditampilkan situs web ini di samping formulirnya. Disimpan bersama setiap kiriman."
+
+msgid "This is the only time the token is shown. It cannot be read back later: if it is lost, rotate the source to get a new one."
+msgstr "Token hanya ditampilkan sekali ini. Tidak dapat dibaca kembali nanti: bila hilang, putar sumber untuk mendapatkan yang baru."
+
+msgid "This request was already completed and its token was shown before. Rotate the source to get a new token."
+msgstr "Permintaan ini sudah selesai dan tokennya pernah ditampilkan. Putar sumber untuk mendapatkan token baru."
+
+msgid "This tenant has no domains yet. A source without hosts refuses every request until you add some."
+msgstr "Tenant ini belum punya domain. Sumber tanpa host menolak setiap permintaan sampai Anda menambahkannya."
+
+msgid "Turn the anti-abuse challenge off for this source? Submissions will then rely on the access token, the host check, the honeypot, the fill time and the rate limits alone."
+msgstr "Matikan tantangan anti-penyalahgunaan untuk sumber ini? Kiriman akan hanya mengandalkan token akses, pemeriksaan host, honeypot, waktu pengisian dan batas laju."
+
+msgid "Work right now"
+msgstr "Pekerjaan saat ini"
+
+msgid "Counts of active conversations you may see. They update while this page is open, and fall back to a refresh button if the live connection is unavailable. Only counts are shown here; open a conversation from the list below."
+msgstr "Jumlah percakapan aktif yang boleh Anda lihat. Angka diperbarui selama halaman ini terbuka, dan memakai tombol muat ulang bila koneksi langsung tidak tersedia. Di sini hanya jumlah yang ditampilkan; buka percakapan dari daftar di bawah."
+
+msgid "Awaiting a reply"
+msgstr "Menunggu balasan"
+
+msgid "Refresh counts"
+msgstr "Muat ulang jumlah"
+
+msgid "{open} open, {pending} pending, {awaitingReply} awaiting a reply, {unassigned} unassigned, {slaBreached} overdue"
+msgstr "{open} terbuka, {pending} tertunda, {awaitingReply} menunggu balasan, {unassigned} belum ditugaskan, {slaBreached} terlambat"
+
+msgid "New policy"
+msgstr "Kebijakan baru"
+
+msgid "Replaces the active policy for the scope you pick. A policy for one business scope applies to the conversations of that scope's channel accounts; the whole-tenant default applies to the rest."
+msgstr "Menggantikan kebijakan aktif untuk cakupan yang Anda pilih. Kebijakan untuk satu lingkup bisnis berlaku bagi percakapan akun kanal lingkup itu; bawaan seluruh tenant berlaku bagi sisanya."
+
+msgid "You are limited to business scopes, and none you cover has a channel account yet, so there is nothing to choose."
+msgstr "Akses Anda dibatasi pada lingkup bisnis, dan belum ada akun kanal pada lingkup yang Anda jangkau, sehingga tidak ada yang bisa dipilih."
+
+msgid "The deployment sender is now the default. It applies to messages queued from now on."
+msgstr "Pengirim deployment kini menjadi default. Berlaku untuk pesan yang diantrekan mulai sekarang."
+
+msgid "Use the deployment sender as the default"
+msgstr "Pakai pengirim deployment sebagai default"
+
+msgid "Whole tenant. Messages already queued keep the sender they were given; brand defaults are not changed."
+msgstr "Seluruh tenant. Pesan yang sudah diantrekan tetap memakai pengirim yang diberikan kepadanya; default per brand tidak diubah."
+
+msgid "Link host: {host}"
+msgstr "Host tautan: {host}"
+
+msgid "Email webhooks"
+msgstr "Webhook email"
+
+msgid "How Mailketing reports delivery back to this tenant: the callback address of each account, and the bounces and unsubscribes waiting for a person to decide. Nothing a provider reports changes anything until you confirm it."
+msgstr "Cara Mailketing melaporkan pengiriman kembali ke tenant ini: alamat callback tiap akun, serta bounce dan berhenti berlangganan yang menunggu keputusan seseorang. Laporan penyedia tidak mengubah apa pun sampai Anda mengonfirmasinya."
+
+msgid "You do not have permission to view email webhooks."
+msgstr "Anda tidak memiliki izin untuk melihat webhook email."
+
+msgid "Email webhooks could not be loaded right now. Please try again later."
+msgstr "Webhook email tidak dapat dimuat saat ini. Silakan coba lagi nanti."
+
+msgid "The channel account registry could not be loaded, so webhook status is not known. This is not the same as having no callbacks."
+msgstr "Registri akun kanal tidak dapat dimuat, sehingga status webhook tidak diketahui. Ini tidak sama dengan tidak adanya callback."
+
+msgid "Channel accounts are switched off on this deployment, so Mailketing callbacks cannot be issued or listed."
+msgstr "Akun kanal dimatikan pada deployment ini, sehingga callback Mailketing tidak dapat diterbitkan atau didaftar."
+
+msgid "What these reports are worth"
+msgstr "Seberapa berharga laporan ini"
+
+msgid "Unauthenticated"
+msgstr "Tidak terautentikasi"
+
+msgid "Callbacks accepted"
+msgstr "Callback diterima"
+
+msgid "Callbacks switched off"
+msgstr "Callback dimatikan"
+
+msgid "Mailketing does not sign what it sends, so the callback address is the only thing that locates an account, and anyone who learns it can post to it. Every report is therefore held for review and changes nothing by itself."
+msgstr "Mailketing tidak menandatangani apa yang dikirimnya, sehingga alamat callback adalah satu-satunya penanda sebuah akun, dan siapa pun yang mengetahuinya dapat mengirim ke sana. Karena itu setiap laporan ditahan untuk ditinjau dan tidak mengubah apa pun dengan sendirinya."
+
+msgid "This deployment is not accepting Mailketing callbacks, so the address of an account answers nothing and nothing new will arrive below."
+msgstr "Deployment ini tidak menerima callback Mailketing, sehingga alamat sebuah akun tidak menjawab apa pun dan tidak ada yang baru akan muncul di bawah."
+
+msgid "A soft or unclassified bounce can be confirmed only after the same recipient has bounced {count} times on different messages in 30 days."
+msgstr "Bounce lunak atau tak terklasifikasi dapat dikonfirmasi hanya setelah penerima yang sama mengalami bounce {count} kali pada pesan berbeda dalam 30 hari."
+
+msgid "Callback addresses"
+msgstr "Alamat callback"
+
+msgid "This tenant has more Mailketing accounts than this screen loads. The newest are shown."
+msgstr "Tenant ini memiliki lebih banyak akun Mailketing daripada yang dimuat layar ini. Yang terbaru ditampilkan."
+
+msgid "No callback address has been issued. Issue one for an account, then enter it in the Mailketing dashboard."
+msgstr "Belum ada alamat callback yang diterbitkan. Terbitkan satu untuk sebuah akun, lalu masukkan ke dasbor Mailketing."
+
+msgid "Callback addresses by Mailketing account"
+msgstr "Alamat callback per akun Mailketing"
+
+msgid "Last event"
+msgstr "Peristiwa terakhir"
+
+msgid "Another account"
+msgstr "Akun lain"
+
+msgid "Issue or rotate a callback address"
+msgstr "Terbitkan atau putar alamat callback"
+
+msgid "Issuing a new address stops the account's current one at once. The new address is shown once, below; copy it before leaving the page, because it cannot be shown again."
+msgstr "Menerbitkan alamat baru menghentikan alamat akun saat ini seketika. Alamat baru ditampilkan sekali, di bawah; salin sebelum meninggalkan halaman, karena tidak dapat ditampilkan lagi."
+
+msgid "There is no Mailketing account you can issue an address for. Connect one under Channel accounts."
+msgstr "Tidak ada akun Mailketing yang dapat Anda terbitkan alamatnya. Hubungkan satu di Akun kanal."
+
+msgid "has an address"
+msgstr "sudah punya alamat"
+
+msgid "Issue address"
+msgstr "Terbitkan alamat"
+
+msgid "Your new callback address"
+msgstr "Alamat callback baru Anda"
+
+msgid "Shown once. Enter it in the Mailketing dashboard as the webhook address. If you lose it, issue a new one."
+msgstr "Ditampilkan sekali. Masukkan ke dasbor Mailketing sebagai alamat webhook. Jika hilang, terbitkan yang baru."
+
+msgid "Callback address"
+msgstr "Alamat callback"
+
+msgid "Reported events"
+msgstr "Peristiwa yang dilaporkan"
+
+msgid "Filter by review status"
+msgstr "Saring menurut status tinjauan"
+
+msgid "No events with this status."
+msgstr "Tidak ada peristiwa dengan status ini."
+
+msgid "Events reported by Mailketing, unauthenticated"
+msgstr "Peristiwa yang dilaporkan Mailketing, tidak terautentikasi"
+
+msgid "Review"
+msgstr "Tinjauan"
+
+msgid "Confirm into suppression"
+msgstr "Konfirmasi ke daftar supresi"
+
+msgid "Older events"
+msgstr "Peristiwa lebih lama"
+
+msgid "No older events"
+msgstr "Tidak ada peristiwa lebih lama"
+
+msgid "Back to the newest"
+msgstr "Kembali ke yang terbaru"
+
+msgid "Confirming adds the recipient to the suppression list as a provider report, which never blocks security mail such as a password reset. Dismissing records that you did nothing. A decision is final."
+msgstr "Mengonfirmasi menambahkan penerima ke daftar supresi sebagai laporan penyedia, yang tidak pernah memblokir email keamanan seperti reset kata sandi. Mengabaikan mencatat bahwa Anda tidak melakukan apa pun. Keputusan bersifat final."
+
+msgid "Email queue"
+msgstr "Antrean email"
+
+msgid "Revoke the callback address of {account}? It stops working at once and cannot be re-activated; issue a new one to receive reports again."
+msgstr "Cabut alamat callback {account}? Alamat itu berhenti bekerja seketika dan tidak dapat diaktifkan kembali; terbitkan yang baru untuk menerima laporan lagi."
+
+msgid "This account already has a callback address. Issuing a new one stops the current one at once. Continue?"
+msgstr "Akun ini sudah punya alamat callback. Menerbitkan yang baru menghentikan yang sekarang seketika. Lanjutkan?"
+
+msgid "Add this recipient to the suppression list? Mail to them will be skipped from now on (security mail is not affected)."
+msgstr "Tambahkan penerima ini ke daftar supresi? Email kepadanya akan dilewati mulai sekarang (email keamanan tidak terpengaruh)."
+
+msgid "Dismiss this report? It will be recorded as reviewed and nothing will be suppressed."
+msgstr "Abaikan laporan ini? Laporan akan dicatat sebagai sudah ditinjau dan tidak ada yang disupresi."
+
+msgid "That did not work. Please try again."
+msgstr "Itu tidak berhasil. Silakan coba lagi."
+
+msgid "That account cannot receive a callback address: it must be a Mailketing account of this tenant that you operate."
+msgstr "Akun itu tidak dapat menerima alamat callback: harus berupa akun Mailketing tenant ini yang Anda operasikan."
+
+msgid "Channel accounts are not available on this deployment."
+msgstr "Akun kanal tidak tersedia pada deployment ini."
+
+msgid "This needs a signed-in person; a machine credential cannot do it."
+msgstr "Ini memerlukan orang yang sedang masuk; kredensial mesin tidak dapat melakukannya."
+
+msgid "That item no longer exists."
+msgstr "Item itu tidak ada lagi."
+
+msgid "This event has already been reviewed. Reload the page."
+msgstr "Peristiwa ini sudah ditinjau. Muat ulang halaman."
+
+msgid "A soft or unclassified bounce can be confirmed only after repeated bounces of the same recipient. Dismiss it, or wait."
+msgstr "Bounce lunak atau tak terklasifikasi dapat dikonfirmasi hanya setelah penerima yang sama berulang kali bounce. Abaikan, atau tunggu."
+
+msgid "Outbound email waiting, sending, sent or failed for this tenant. A message that has not been picked up yet can be cancelled. Recipients are masked."
+msgstr "Email keluar yang menunggu, sedang dikirim, terkirim, atau gagal untuk tenant ini. Pesan yang belum diambil dapat dibatalkan. Penerima disamarkan."
+
+msgid "You do not have permission to view the email queue."
+msgstr "Anda tidak memiliki izin untuk melihat antrean email."
+
+msgid "The email queue could not be loaded right now. Please try again later."
+msgstr "Antrean email tidak dapat dimuat saat ini. Silakan coba lagi nanti."
+
+msgid "The queue is empty."
+msgstr "Antrean kosong."
+
+msgid "No messages with this status."
+msgstr "Tidak ada pesan dengan status ini."
+
+msgid "Outbound email messages, newest first"
+msgstr "Pesan email keluar, terbaru lebih dulu"
+
+msgid "Cancel message"
+msgstr "Batalkan pesan"
+
+msgid "Cannot be cancelled now"
+msgstr "Tidak dapat dibatalkan sekarang"
+
+msgid "Older messages"
+msgstr "Pesan lebih lama"
+
+msgid "No older messages"
+msgstr "Tidak ada pesan lebih lama"
+
+msgid "Newest {count} per page. Sent means the provider accepted the message, not that it was delivered; delivery reports are on the Email webhooks screen."
+msgstr "{count} terbaru per halaman. Terkirim berarti penyedia menerima pesan, bukan bahwa pesan sudah sampai; laporan pengiriman ada di layar Webhook email."
+
+msgid "Cancel this message? It will not be sent. This cannot be undone."
+msgstr "Batalkan pesan ini? Pesan tidak akan dikirim. Ini tidak dapat dibatalkan."
+
+msgid "Could not cancel that message. Please try again."
+msgstr "Tidak dapat membatalkan pesan itu. Silakan coba lagi."
+
+msgid "That message can no longer be cancelled: it was already picked up, sent or cancelled. Reload the page."
+msgstr "Pesan itu tidak dapat dibatalkan lagi: sudah diambil, terkirim, atau dibatalkan. Muat ulang halaman."
+
+msgid "That message no longer exists. Reload the page."
+msgstr "Pesan itu sudah tidak ada. Muat ulang halaman."
+
+msgid "Waiting for the first event"
+msgstr "Menunggu peristiwa pertama"
+
+msgid "Bounce"
+msgstr "Bounce"
+
+msgid "Unsubscribe"
+msgstr "Berhenti berlangganan"
+
+msgid "Click"
+msgstr "Klik"
+
+msgid "Hard bounce"
+msgstr "Bounce keras"
+
+msgid "Soft bounce"
+msgstr "Bounce lunak"
+
+msgid "Unclassified bounce"
+msgstr "Bounce tak terklasifikasi"
+
+msgid "Awaiting review"
+msgstr "Menunggu tinjauan"
+
+msgid "Dismissed"
+msgstr "Diabaikan"
+
+msgid "The test email was queued. Its result appears on the email queue once the dispatcher has sent it."
+msgstr "Email uji dimasukkan ke antrean. Hasilnya muncul di antrean email setelah dispatcher mengirimnya."
+
+msgid "Sends one fixed test message through a sender that is ready, to your own login address or to an address on this tenant's test-recipient list. It goes through the queue like any other message, so suppression and the sender checks still apply, and its result appears on the email queue."
+msgstr "Mengirim satu pesan uji tetap lewat pengirim yang siap, ke alamat login Anda sendiri atau ke alamat dalam daftar penerima uji tenant ini. Pesan ini lewat antrean seperti pesan lain, sehingga penekanan (suppression) dan pemeriksaan pengirim tetap berlaku, dan hasilnya muncul di antrean email."
+
+msgid "You do not have permission to send a test email."
+msgstr "Anda tidak memiliki izin untuk mengirim email uji."
+
+msgid "No sender is ready to send right now."
+msgstr "Belum ada pengirim yang siap mengirim saat ini."
+
+msgid "Send the test to"
+msgstr "Kirim uji ke"
+
+msgid "Your own login address, or an address on this tenant's test-recipient list."
+msgstr "Alamat login Anda sendiri, atau alamat dalam daftar penerima uji tenant ini."
+
+msgid "Send one test email as {sender} to {recipient}? It uses this sender's credit and goes out through the queue."
+msgstr "Kirim satu email uji sebagai {sender} ke {recipient}? Ini memakai kredit pengirim tersebut dan keluar lewat antrean."
+
+msgid "The test email could not be queued. Please try again."
+msgstr "Email uji tidak dapat dimasukkan ke antrean. Silakan coba lagi."
+
+msgid "That sender cannot send a test now: it must be a verified sender that you operate and that is ready to send."
+msgstr "Pengirim itu tidak dapat mengirim uji sekarang: harus berupa pengirim terverifikasi yang Anda operasikan dan yang siap mengirim."
+
+msgid "A test email can go only to your own login address or to an address on this tenant's test-recipient list."
+msgstr "Email uji hanya dapat dikirim ke alamat login Anda sendiri atau ke alamat dalam daftar penerima uji tenant ini."
+
+msgid "Enter a valid email address."
+msgstr "Masukkan alamat email yang valid."
+
+msgid "Too many test emails were sent recently. Try again later."
+msgstr "Terlalu banyak email uji dikirim belakangan ini. Coba lagi nanti."
+
+msgid "The address was added to the test-recipient list."
+msgstr "Alamat ditambahkan ke daftar penerima uji."
+
+msgid "The address was removed from the test-recipient list."
+msgstr "Alamat dihapus dari daftar penerima uji."
+
+msgid "Test-recipient list"
+msgstr "Daftar penerima uji"
+
+msgid "Addresses, besides a person's own login address, that a test email may be sent to. Only a hash and a masked form are stored, so an address cannot be read back; remove one and add it again to change it. Every change is audited."
+msgstr "Alamat, selain alamat login seseorang sendiri, yang boleh menerima email uji. Hanya hash dan bentuk tersamar yang disimpan sehingga alamat tidak dapat dibaca kembali; hapus lalu tambahkan lagi untuk mengubahnya. Setiap perubahan diaudit."
+
+msgid "No address has been added yet."
+msgstr "Belum ada alamat yang ditambahkan."
+
+msgid "Add an address"
+msgstr "Tambah alamat"
+
+msgid "Add to the list"
+msgstr "Tambahkan ke daftar"
+
+msgid "The test-recipient list could not be changed. Please try again."
+msgstr "Daftar penerima uji tidak dapat diubah. Silakan coba lagi."
+
+msgid "The test-recipient list is full. Remove an address before adding another."
+msgstr "Daftar penerima uji penuh. Hapus satu alamat sebelum menambah yang lain."
+
+msgid "Remove {recipient} from the test-recipient list? A test email can no longer be sent to it."
+msgstr "Hapus {recipient} dari daftar penerima uji? Email uji tidak dapat lagi dikirim ke alamat itu."
+
+msgid "That address is no longer on the list. Reload the page."
+msgstr "Alamat itu tidak lagi ada di daftar. Muat ulang halaman."
+
+msgid "{count} address on the list"
+msgid_plural "{count} addresses on the list"
+msgstr[0] "{count} alamat di daftar"
+
+#. Lead write screens (Issue #1166)
+msgid "A contact point to revoke is no longer part of this lead. Reload the page and try again."
+msgstr "Titik kontak yang akan dicabut sudah bukan bagian dari prospek ini. Muat ulang halaman lalu coba lagi."
+
+msgid "A contact value is stored protected and shown masked from now on. It cannot be edited later, only revoked and replaced."
+msgstr "Nilai kontak disimpan terlindungi dan seterusnya ditampilkan tersamar. Nilainya tidak dapat diubah nanti, hanya dicabut lalu diganti."
+
+msgid "A converted lead cannot be merged away."
+msgstr "Prospek yang sudah terkonversi tidak dapat digabungkan ke prospek lain."
+
+msgid "Add contact points"
+msgstr "Tambah titik kontak"
+
+msgid "An opaque reference to the proof (an order or enrolment number). Letters, digits and . _ : - only."
+msgstr "Referensi opak ke bukti (nomor pesanan atau pendaftaran). Hanya huruf, angka, dan . _ : -."
+
+msgid "A record of what the person entering the lead states. It is not consent."
+msgstr "Catatan tentang apa yang dinyatakan orang yang memasukkan prospek. Ini bukan persetujuan."
+
+msgid "Back to the lead"
+msgstr "Kembali ke prospek"
+
+msgid "Campaign reference (optional)"
+msgstr "Referensi kampanye (opsional)"
+
+msgid "Candidates"
+msgstr "Kandidat"
+
+msgid "Candidates that share a contact point with this lead. Nothing is merged until you review a pair and confirm."
+msgstr "Kandidat yang memiliki titik kontak sama dengan prospek ini. Tidak ada yang digabung sampai Anda meninjau sepasang prospek dan mengonfirmasi."
+
+msgid "Change the name, revoke or add contact points, or delete the lead. Contact points are always masked."
+msgstr "Ubah nama, cabut atau tambah titik kontak, atau hapus prospek. Titik kontak selalu disamarkan."
+
+msgid "Contact points (optional)"
+msgstr "Titik kontak (opsional)"
+
+msgid "Conversion"
+msgstr "Konversi"
+
+msgid "Converted stage"
+msgstr "Tahap terkonversi"
+
+msgid "{count} deleted lead"
+msgid_plural "{count} deleted leads"
+msgstr[0] "{count} prospek terhapus"
+
+msgid "{count} merge"
+msgid_plural "{count} merges"
+msgstr[0] "{count} penggabungan"
+
+msgid "Create lead"
+msgstr "Buat prospek"
+
+msgid "Customer reference (confirmed conversions)"
+msgstr "Referensi pelanggan (konversi terkonfirmasi)"
+
+msgid "Deleted leads"
+msgstr "Prospek terhapus"
+
+msgid "Delete lead"
+msgstr "Hapus prospek"
+
+msgid "Delete this lead"
+msgstr "Hapus prospek ini"
+
+msgid "Delete this lead? It leaves the list and can be restored from the deleted leads."
+msgstr "Hapus prospek ini? Prospek keluar dari daftar dan dapat dipulihkan dari prospek terhapus."
+
+msgid "Edit lead"
+msgstr "Ubah prospek"
+
+msgid "Edit the lead or delete it"
+msgstr "Ubah atau hapus prospek"
+
+msgid "Enter a prospect by hand. This creates a lead only: no profile, no consent and no customer."
+msgstr "Masukkan prospek secara manual. Ini hanya membuat prospek: tanpa profil, tanpa persetujuan, dan tanpa pelanggan."
+
+msgid "Evidence of the reversal"
+msgstr "Bukti pembalikan"
+
+msgid "Final"
+msgstr "Final"
+
+msgid "Keep"
+msgstr "Pertahankan"
+
+msgid "Kept"
+msgstr "Dipertahankan"
+
+msgid "Leads that were deleted, newest first. Restoring a lead puts it back in the list as it was."
+msgstr "Prospek yang dihapus, terbaru lebih dulu. Memulihkan prospek mengembalikannya ke daftar seperti semula."
+
+msgid "Lower case, for example whatsapp or telegram."
+msgstr "Huruf kecil, misalnya whatsapp atau telegram."
+
+msgid "Matched on"
+msgstr "Cocok pada"
+
+msgid "Merged away"
+msgstr "Digabungkan"
+
+msgid "Merge review"
+msgstr "Tinjauan penggabungan"
+
+msgid "Merges"
+msgstr "Penggabungan"
+
+msgid "Merge these leads"
+msgstr "Gabungkan prospek ini"
+
+msgid "Merge these two leads? You can undo it for {hours} hours."
+msgstr "Gabungkan kedua prospek ini? Anda dapat membatalkannya selama {hours} jam."
+
+msgid "Messaging account"
+msgstr "Akun pesan"
+
+msgid "Messaging platform"
+msgstr "Platform pesan"
+
+msgid "More"
+msgstr "Lainnya"
+
+msgid "Name (optional)"
+msgstr "Nama (opsional)"
+
+msgid "New lead"
+msgstr "Prospek baru"
+
+msgid "No deleted leads."
+msgstr "Tidak ada prospek terhapus."
+
+msgid "No merge yet."
+msgstr "Belum ada penggabungan."
+
+msgid "No other lead shares a contact point with this lead."
+msgstr "Tidak ada prospek lain yang memiliki titik kontak sama dengan prospek ini."
+
+msgid "Note (required for a manual conversion)"
+msgstr "Catatan (wajib untuk konversi manual)"
+
+msgid "Only leads of the same pipeline can be merged."
+msgstr "Hanya prospek dari pipeline yang sama yang dapat digabungkan."
+
+msgid "Open lead"
+msgstr "Buka prospek"
+
+msgid "Open leads of this tenant that share an exact contact value with this lead. A match is a suggestion, not proof that they are the same person."
+msgstr "Prospek terbuka milik tenant ini yang memiliki nilai kontak persis sama dengan prospek ini. Kecocokan hanyalah saran, bukan bukti bahwa mereka orang yang sama."
+
+msgid "Other lead"
+msgstr "Prospek lain"
+
+msgid "Record a conversion"
+msgstr "Catat konversi"
+
+msgid "Record conversion"
+msgstr "Catat konversi"
+
+msgid "Record or reverse a conversion"
+msgstr "Catat atau balik konversi"
+
+msgid "Record that a lead became a customer, or reverse a conversion. The customer record stays with the system that owns it."
+msgstr "Catat bahwa prospek menjadi pelanggan, atau balik sebuah konversi. Catatan pelanggan tetap berada di sistem yang memilikinya."
+
+msgid "Record this conversion? It moves the lead to a converted stage and is kept in its history."
+msgstr "Catat konversi ini? Prospek dipindah ke tahap terkonversi dan tersimpan dalam riwayatnya."
+
+msgid "Reverse conversion"
+msgstr "Balik konversi"
+
+msgid "Reverse this conversion? The lead moves back and both facts stay in its history."
+msgstr "Balik konversi ini? Prospek dipindah kembali dan kedua fakta tetap ada di riwayatnya."
+
+msgid "Review merges"
+msgstr "Tinjau penggabungan"
+
+msgid "Revoke {kind} {value}"
+msgstr "Cabut {kind} {value}"
+
+msgid "Role of this lead"
+msgstr "Peran prospek ini"
+
+msgid "Save changes"
+msgstr "Simpan perubahan"
+
+msgid "Some of the details are not valid. Check the form and try again."
+msgstr "Sebagian isian tidak valid. Periksa formulir lalu coba lagi."
+
+msgid "That kind of conversion is not allowed for your access."
+msgstr "Jenis konversi itu tidak diizinkan untuk akses Anda."
+
+msgid "That pipeline is archived and takes no new leads."
+msgstr "Pipeline itu diarsipkan dan tidak menerima prospek baru."
+
+msgid "That pipeline no longer exists."
+msgstr "Pipeline itu sudah tidak ada."
+
+msgid "The deleted leads could not be loaded right now. Please try again later."
+msgstr "Prospek terhapus tidak dapat dimuat saat ini. Silakan coba lagi nanti."
+
+msgid "The form could not be loaded right now. Please try again later."
+msgstr "Formulir tidak dapat dimuat saat ini. Silakan coba lagi nanti."
+
+msgid "The lead leaves the list and can be restored from the deleted leads. This does not erase the person; that is a data-subject request."
+msgstr "Prospek keluar dari daftar dan dapat dipulihkan dari prospek terhapus. Ini tidak menghapus orangnya; itu adalah permintaan subjek data."
+
+msgid "The lead pipeline is switched off for this tenant, so conversions cannot be changed."
+msgstr "Pipeline prospek dimatikan untuk tenant ini, sehingga konversi tidak dapat diubah."
+
+msgid "The lead pipeline is switched off for this tenant, so leads cannot be created."
+msgstr "Pipeline prospek dimatikan untuk tenant ini, sehingga prospek tidak dapat dibuat."
+
+msgid "The lead pipeline is switched off for this tenant, so leads cannot be merged."
+msgstr "Pipeline prospek dimatikan untuk tenant ini, sehingga prospek tidak dapat digabungkan."
+
+msgid "The lead pipeline is switched off for this tenant, so leads cannot be restored."
+msgstr "Pipeline prospek dimatikan untuk tenant ini, sehingga prospek tidak dapat dipulihkan."
+
+msgid "The lead to merge away already has another lead merged into it."
+msgstr "Prospek yang akan digabungkan sudah menjadi tujuan penggabungan prospek lain."
+
+msgid "The merged lead is no longer merged into the survivor."
+msgstr "Prospek yang digabungkan sudah tidak tergabung ke prospek yang dipertahankan."
+
+msgid "The other lead"
+msgstr "Prospek yang lain"
+
+msgid "The pipeline does not allow converting from this stage."
+msgstr "Pipeline tidak mengizinkan konversi dari tahap ini."
+
+msgid "The pipeline has no converted stage."
+msgstr "Pipeline tidak memiliki tahap terkonversi."
+
+msgid "The pipeline has no converted stage, so a conversion cannot be recorded."
+msgstr "Pipeline tidak memiliki tahap terkonversi, sehingga konversi tidak dapat dicatat."
+
+msgid "There are more deleted leads than this screen shows. Showing the newest {count}."
+msgstr "Ada lebih banyak prospek terhapus daripada yang ditampilkan layar ini. Menampilkan {count} yang terbaru."
+
+msgid "There is no active pipeline to put a lead in. Create or restore one in the pipeline settings."
+msgstr "Tidak ada pipeline aktif untuk menampung prospek. Buat atau pulihkan satu di pengaturan pipeline."
+
+msgid "The time to undo this merge has passed."
+msgstr "Waktu untuk membatalkan penggabungan ini sudah lewat."
+
+msgid "This conversion was already reversed."
+msgstr "Konversi ini sudah dibalik."
+
+msgid "This evidence reference is already recorded for something else."
+msgstr "Referensi bukti ini sudah tercatat untuk hal lain."
+
+msgid "This lead"
+msgstr "Prospek ini"
+
+msgid "This lead has no live contact point."
+msgstr "Prospek ini tidak memiliki titik kontak aktif."
+
+msgid "This lead is already converted."
+msgstr "Prospek ini sudah terkonversi."
+
+msgid "This lead is already deleted."
+msgstr "Prospek ini sudah dihapus."
+
+msgid "This lead is in another pipeline, so it cannot be merged with this one."
+msgstr "Prospek ini berada di pipeline lain, sehingga tidak dapat digabungkan dengan yang ini."
+
+msgid "This lead is not deleted."
+msgstr "Prospek ini tidak dihapus."
+
+msgid "This merge was already undone."
+msgstr "Penggabungan ini sudah dibatalkan."
+
+msgid "This step needs something the lead does not have yet (an owner, a contact point or a reason)."
+msgstr "Langkah ini membutuhkan sesuatu yang belum dimiliki prospek (pemilik, titik kontak, atau alasan)."
+
+msgid "Undo merge"
+msgstr "Batalkan penggabungan"
+
+msgid "Undone"
+msgstr "Dibatalkan"
+
+msgid "Undo this merge? The merged lead becomes an open lead again."
+msgstr "Batalkan penggabungan ini? Prospek yang digabungkan menjadi prospek terbuka lagi."
+
+msgid "Undo until"
+msgstr "Dapat dibatalkan hingga"
+
+msgid "Why they are the same person"
+msgstr "Mengapa mereka orang yang sama"
+
+msgid "You do not have permission to change leads."
+msgstr "Anda tidak memiliki izin untuk mengubah prospek."
+
+msgid "You do not have permission to create leads."
+msgstr "Anda tidak memiliki izin untuk membuat prospek."
+
+msgid "You do not have permission to restore leads."
+msgstr "Anda tidak memiliki izin untuk memulihkan prospek."
+
+msgid "You do not have permission to review merges."
+msgstr "Anda tidak memiliki izin untuk meninjau penggabungan."
+
+msgid "You may read this lead's conversions but not record or reverse one."
+msgstr "Anda dapat membaca konversi prospek ini tetapi tidak dapat mencatat atau membaliknya."

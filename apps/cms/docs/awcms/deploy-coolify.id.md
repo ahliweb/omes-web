@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](deploy-coolify.md)
 
-<!-- i18n-source-hash: sha256:a0aab75e02d42b734123ef2fed80de0704c94465dd6e6f7c3b2b56f1d8ebae7c -->
+<!-- i18n-source-hash: sha256:b92f96e3ac350adc2da85dab578fcc604d1319e0f5d3182f5638a33805b6d3a6 -->
 
 # Deploy Coolify
 
@@ -277,7 +277,7 @@ docker run --rm --network container:<container-db> \
   -v /opt/awcms/deploy/backup:/scripts:ro \
   -e DATABASE_URL="postgres://<owner>:<pw>@127.0.0.1:5432/<db>" \
   -e BACKUP_DIR=/backup \
-  postgres:18.6 bash /scripts/backup-postgres.sh
+  postgres:18.7 bash /scripts/backup-postgres.sh
 
 # 2. buktikan dump itu benar-benar bisa di-restore — drill verify-only:
 #    restore ke database sekali pakai, diperiksa, lalu di-DROP.
@@ -286,7 +286,7 @@ docker run --rm --network container:<container-db> \
   -v /var/backups/awcms:/backup \
   -v /opt/awcms/deploy/backup:/scripts:ro \
   -e DATABASE_URL="postgres://<owner>:<pw>@127.0.0.1:5432/<db>" \
-  postgres:18.6 bash /scripts/restore-postgres.sh /backup/awcms_<db>_<timestamp>.dump
+  postgres:18.7 bash /scripts/restore-postgres.sh /backup/awcms_<db>_<timestamp>.dump
 ```
 
 Langkah 2 tidak opsional: `backup-postgres.sh` hanya membuktikan **berkasnya** terbaca, `restore-postgres.sh` yang membuktikan **isinya** kembali menjadi database — termasuk bahwa tabel ber-`FORCE ROW LEVEL SECURITY` selamat melewati round-trip. Isolasi tenant yang hilang saat restore adalah kegagalan senyap: semuanya tampak sehat, tak ada satu pun tenant yang terpisah. Role di `DATABASE_URL` adalah role **owner/privileged** yang sama dengan yang menjalankan migrasi (drill membuat dan men-drop database scratch-nya sendiri), bukan `awcms_app`. Catat nama berkas dump, `sha256`-nya, dan waktu drill di catatan deploy. Prosedur lengkap beserta konteks migrasinya: [`database-migrations.md`](database-migrations.md) §Langkah 0.
@@ -313,7 +313,7 @@ cd /opt/awcms-jobs && bun install --frozen-lockfile --production
 docker run --rm --network container:<container-db> \
   -v /opt/awcms-jobs:/app -w /app \
   --env-file /opt/awcms-jobs/.env.jobs \
-  oven/bun:1.3.14-alpine \
+  oven/bun:1.4.5-alpine \
   bun run email:dispatch
 ```
 
@@ -372,6 +372,20 @@ Kedua berkas hasil generate memuat baris `# awcms-jobs-env-fingerprint:` yang sa
 Generate ulang dengan `bun run jobs:env-allowlist:generate`; `bun run jobs:env-allowlist:check` (bagian dari `bun run check`) gagal bila salah satu berkas basi. `tests/jobs-env-scoped-reach.test.ts` menelusuri import tiap package script dan gagal bila job yang menjangkau pembaca sebuah secret terbatas tidak diberi secret itu (job akan diam-diam memakai default kode), bila job yang diberi tidak dapat menjangkau pembacanya (grant basi), atau bila secret khusus web dapat dijangkau dari sebuah job. Jalankan CLI operator yang butuh secret terbatas (misalnya `push:auth-secret:rekey`) lewat `run-job.sh` seperti biasa; perintah yang butuh variabel khusus web (`config:validate`, `security:readiness`, `telegram:webhook:register`) dijalankan dengan environment lengkap deployment.
 
 **Perintah khusus operator ditolak oleh `run-job.sh` (Issue #1131).** `bench:booking`, `config:validate`, `security:readiness`, `subject-data:coverage:check`, dan `telegram:webhook:register` (`OPERATOR_ONLY_TARGETS` di generator) membutuhkan variabel yang tidak pernah disalin runner, atau merupakan gerbang CI. Di dalam container job, `security:readiness` tidak dapat me-resolve platform tenant dan mencetak laporan yang tampak sungguhan, sehingga `ops/run-job.sh <target>` kini keluar dengan kode 1 untuk perintah-perintah itu sebelum memanggil docker, dengan menyebut alasannya. Daftarnya adalah blok hasil generate di dalam `run-job.sh` di antara penanda `# BEGIN GENERATED` dan `# END GENERATED` (generate ulang dengan `bun run jobs:env-allowlist:generate`; `bun run jobs:env-allowlist:check` gagal bila blok itu basi), jadi ganti `run-job.sh` dari rilis yang sama dengan berkas env. Runner juga menolak target yang bukan nama package script biasa (path seperti `./scripts/security-readiness.ts`, opsi, atau apa pun yang berisi spasi atau `;`), karena `bun run <path>` akan menjalankan berkas dan melewati penolakan berdasarkan nama. Jalankan perintah-perintah ini dengan environment lengkap deployment, seperti sebelumnya.
+
+### Berkas rahasia khusus job untuk `social-publishing:token-exchange` (ADR-0174 slice S2)
+
+Aplikasi web menolak start bila `SOCIAL_META_APP_SECRET` (atau `_NEXT`) atau `SOCIAL_TOKEN_DATABASE_URL` ada di lingkungannya, sedangkan runner menyalin rahasia job dari container web, sehingga ketiganya tidak pernah sampai ke job lewat jalur itu. Untuk satu job dedicated-role ini, runner membaca berkas di host:
+
+`${AWCMS_JOB_SECRET_DIR:-/etc/awcms/job-secrets}/social-publishing:token-exchange.env`, baris `NAMA=nilai`, pemilik = user yang menjalankan `run-job.sh`, **mode 0600 atau lebih ketat**:
+
+```
+SOCIAL_TOKEN_DATABASE_URL=postgres://awcms_social_token:<rahasia>@<host>:5432/awcms   # wajib
+SOCIAL_META_APP_SECRET=<app secret Meta>                                              # opsional
+SOCIAL_META_APP_SECRET_NEXT=<nilai rotasi>                                            # opsional
+```
+
+Runner **menolak** (exit non-nol, menyebut berkas atau nama variabel, tidak pernah nilainya) bila berkas hilang atau symlink, modenya membuka akses grup/other (atau ada bit execute), pemiliknya bukan user runner, ada baris cacat atau ber-CR, muncul variabel di luar ketiga di atas (`DATABASE_URL`, `WORKER_DATABASE_URL`, `SETUP_DATABASE_URL` mendapat pesan sendiri), ada variabel berulang, atau `SOCIAL_TOKEN_DATABASE_URL` hilang atau kosong. Nilai ditambahkan ke berkas env sementara 0600 milik runner dan diteruskan ke container job lewat `--env-file`; tidak pernah di-echo, dicatat, atau ditaruh di baris perintah. Job lain tidak membaca direktori itu. Daftarnya ada di `JOB_SECRET_FILE` dalam `scripts/jobs-env-allowlist.ts` (hanya job dedicated-role yang boleh terdaftar); `tests/jobs-runner-secret-file.test.ts` menjalankan runner asli terhadap `docker` palsu. Pasang: `install -d -m 0700 /etc/awcms/job-secrets` dan buat berkas dengan `umask 077`.
 
 ### Image jobs membawa runner dan kedua berkas env; runner menolak bila berbeda (Issue #1131, L5)
 

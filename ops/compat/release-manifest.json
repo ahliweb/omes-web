@@ -7,7 +7,7 @@
   "cms": {
     "upstream": "ahliweb/awcms",
     "prefix": "apps/cms",
-    "syncCommit": "feb9332b2c421bed0ece7ce99c6988f3515ff274"
+    "syncCommit": "ee22dc24884210f1afb25f02dfcf62cb41bce1d2"
   },
   "omesRelease": {
     "repository": "ahliweb/omes",

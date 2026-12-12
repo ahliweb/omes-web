@@ -324,7 +324,7 @@ describe("ci:local ↔ workflow facts it hard-codes", () => {
       .map((step) => String(step.with?.["bun-version"]));
 
   test("the Bun versions the runner reports are the ones CI pins", () => {
-    expect(CI_BUN_CURRENT).toBe("1.4.4");
+    expect(CI_BUN_CURRENT).toBe("1.4.5");
     for (const id of ["quality", "e2e-smoke", "integration-shards"]) {
       expect(bunVersionsOf(WORKFLOW_CI, id), id).toEqual([CI_BUN_CURRENT]);
     }
@@ -431,6 +431,8 @@ describe("ci:local ↔ the e2e-smoke start/seed script it reimplements", () => {
     expect(script).toContain(
       'CHANNEL_SECRETS_ENCRYPTION_KEYS="k1:$(openssl rand'
     );
+    expect(script).toContain('CRM_LEADS_ENCRYPTION_KEYS="k1:$(openssl rand');
+    expect(script).toContain('CRM_LEADS_HASH_KEYS="h1:$(openssl rand');
   });
 
   test("the seed body is the JSON the workflow posts", () => {

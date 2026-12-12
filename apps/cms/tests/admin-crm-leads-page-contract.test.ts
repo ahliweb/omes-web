@@ -74,7 +74,9 @@ describe("the screens gate on keys that really exist", () => {
           `${module.key}.${permission.activityCode}.${permission.action}`
       )
     );
-    const seed = read("sql/343_awcms_crm_leads_permissions.sql");
+    const seed =
+      read("sql/343_awcms_crm_leads_permissions.sql") +
+      read("sql/465_awcms_contact_link_evidence_permissions.sql");
 
     for (const guard of Object.values(G)) {
       expect(
@@ -114,6 +116,16 @@ describe("the screens gate on keys that really exist", () => {
       expect.objectContaining({
         path: "/admin/crm-leads/settings",
         requiredPermission: "crm_leads.pipelines.configure"
+      }),
+      // The write screens' own entries, pinned in
+      // `admin-crm-leads-write-page-contract.test.ts`.
+      expect.objectContaining({
+        path: "/admin/crm-leads/new",
+        requiredPermission: "crm_leads.leads.create"
+      }),
+      expect.objectContaining({
+        path: "/admin/crm-leads/deleted",
+        requiredPermission: "crm_leads.leads.restore"
       })
     ]);
     expect(list).toContain("authorize: READ_GUARD");

@@ -273,17 +273,30 @@ JSON or in the browser.
   transactional mail) are granted with evidence through the existing
   `channel_accounts` routes.
 - **Verified means the provider said so.** `bun run email:senders:verify`
-  (as `awcms_app`) calls the read-only `GET /api/v2/credits` and
+  (as its own role `awcms_email_senders_verify`) calls the read-only `GET /api/v2/credits` and
   `GET /api/v2/senders` per account and records health: a sender listed as
   verified becomes `connected`; not listed is `degraded`/`SENDER_UNVERIFIED`;
   an unrecognised response, or contradictory entries for one address, is
   `unknown`; a 401 takes the account out of service; a probe that learnt
   nothing writes nothing (the fact goes stale); results are discarded when the
   account's token was replaced while the probe ran. **The job is scheduled hourly on
-  the generated crontab** (`0 * * * *`, ADR-0162), as a named `awcms_app`
-  exception (it writes channel-account health, which only `awcms_app` may; the
-  exception is listed in `APP_ROLE_SCHEDULED_EXCEPTIONS` and tested in both
-  directions). It stays a no-op unless `EMAIL_SENDER_ROUTING_ENABLED` is
+  the generated crontab** (`0 * * * *`, ADR-0162), as a **dedicated-role job**
+  (ADR-0162 O1, owner decision K19.1, Issue #1479): it connects ONLY through
+  `EMAIL_SENDERS_VERIFY_DATABASE_URL` (no fallback; the runner withholds every
+  shared login and the job refuses to start with one present or when the server
+  does not say it is that role) as `awcms_email_senders_verify` (`sql/460`), which
+  reads of the channel secrets only the `api_token` of a live Mailketing ESP
+  account and writes only the status and health values this job writes, each
+  bounded per row and per value; `security:readiness` pins it exactly and probes
+  it. **Advisory DNS evidence** (`sql/461`, ADR-0151 Q9, K19.2): after the
+  provider verdict the job also looks up the SPF, DMARC and (with
+  `EMAIL_SENDER_DKIM_SELECTORS`) DKIM records of each sender's domain from the
+  jobs container only, and stores closed codes plus the check date in
+  `awcms_email_sender_dns_evidence`. It is never a verdict: it never changes a
+  sender's status, is never read by the dispatcher, and a resolver that could not
+  tell writes nothing (`EMAIL_SENDER_DNS_EVIDENCE_ENABLED=false` turns it off).
+  Activation is the operator's: `ALTER ROLE awcms_email_senders_verify LOGIN
+PASSWORD '<secret>'`, then set `EMAIL_SENDERS_VERIFY_DATABASE_URL`. It stays a no-op unless `EMAIL_SENDER_ROUTING_ENABLED` is
   `true`. It must keep running more often than
   `EMAIL_SENDER_HEALTH_MAX_AGE_MINUTES` (360): without a run every tenant
   sender goes stale after 360 minutes, its mail is held and then FAILS
@@ -338,7 +351,7 @@ JSON or in the browser.
 Open decisions (fail-closed choices taken, need maintainer confirmation):
 the live `/senders` and `/credits` response shapes are unverified (the parsers
 only accept explicit `verified: true` / `status: "verified"` and a numeric
-balance); `email:senders:verify` runs as `awcms_app` on the crontab, a choice made in the implementing PR and provisional until the owner confirms it (ADR-0162 O1: confirm, or move it to a dedicated database role; meanwhile the runner withholds `WORKER_DATABASE_URL` from it and the job exits non-zero when the secret store is unavailable or nothing could be probed); a 401/403 at send time does not degrade the
+balance); `email:senders:verify` runs on the crontab as its own database role `awcms_email_senders_verify` (ADR-0162 O1, decided by the owner on 24 November 2026; the job exits non-zero when its login is missing, the secret store is unavailable or nothing could be probed); a 401/403 at send time does not degrade the
 account immediately (the worker cannot write health; the per-account breaker
 stops the lane and the next verify pass records it); workflow notifications do
 not consult the default policy (only announcements do).
@@ -460,15 +473,57 @@ What was built, fail-closed:
 
 Open decisions (fail-closed choices taken, need maintainer confirmation):
 
-- **Q1 / Q6 of ADR-0151 stay open.** Only `strict` exists; `restrictive-only`
-  (automatic suppression on a message-bound bounce or unsubscribe) and
-  `authenticated` need the ADR decision, and the vendor has not been asked for
-  a signature, source-IP list or event id in this change.
+- **Q1 is decided, Q6 is not (owner, 24 Nov 2026, K19.3-K19.5, Issue #1478).**
+  `restrictive-only` is admitted and ships as `EMAIL_WEBHOOK_MODE=restrictive-only`
+  (default and every other value, including `authenticated`: `strict`). In that
+  mode a bounce bound to a provider message id and recipient (hard, or soft past
+  `EMAIL_WEBHOOK_SOFT_BOUNCE_THRESHOLD` on DISTINCT messages) ADDS a
+  suppression by itself. **Owner decision, 1 Dec 2026:** an unsubscribe does NOT
+  (it carries no id); it stays `pending` as in `strict` unless the separate
+  flag `EMAIL_WEBHOOK_AUTO_UNSUBSCRIBE=true` (default false; any other value is
+  false) is set, which reuses the recipient-within-30-days binding. Automatic
+  means: `source = 'provider_report'` (never blocks security
+  mail), event `confirmed` with `reviewed_by IS NULL` (that is what marks it
+  automatic), audit `email_provider_event.auto_confirmed` at `warning` with ids
+  only. It is reversible (an operator deletes the suppression), capped per
+  tenant at `EMAIL_WEBHOOK_AUTO_SUPPRESS_PER_HOUR` (default 200; past it, or
+  below the soft-bounce threshold, the event stays `pending` exactly as in
+  `strict`), and it never creates consent, a subscriber, a message status or a
+  customer. The `authenticated` mode still waits for the vendor (Q6: signed
+  header or secret, source-IP list, event id, unsubscribe API; the request is an
+  owner action) and then a one-line ADR amendment.
+- **`EMAIL_WEBHOOK_AUTO_UNSUBSCRIBE` is a risk the operator accepts (owner
+  decision, 1 Dec 2026).** With it on, the unsubscribe path binds by recipient,
+  not message id (the payload has none), so whoever holds a callback URL can
+  suppress ANY recipient this account mailed in the last 30 days, and an
+  `unsubscribed` suppression blocks transactional mail (security mail still
+  goes out). The hourly cap bounds the burst, not the abuse. Keep it off unless
+  that trade is wanted, keep the callback URL secret, and redact the path
+  `/api/v1/email/webhooks/mailketing/*` in reverse-proxy and access logs (the
+  token is in the path).
+- **Known limitation: an operator's removal of an automatic suppression does
+  not stick if a new event arrives.** Deleting the suppression reverses it, but
+  a later bounce/unsubscribe event for the same recipient (a new message, or the
+  next day's dedupe key) is applied again in `restrictive-only`; the operator
+  has no per-recipient "never auto-suppress" override yet.
+- **The hourly cap is hard.** Intake takes a per-tenant
+  `pg_advisory_xact_lock` before counting, so concurrent requests for one
+  tenant serialise and cannot jointly exceed the pending or hourly bounds.
+  Operator confirmations (`reviewed_by IS NOT NULL`) never consume the
+  automatic quota.
 - **`unsubscribed` still blocks transactional mail.** ADR-0151 rule 2 lets an
   unsubscribe stop `marketing` only, but there is no `marketing` purpose yet,
   so it is today the only way a person stops tenant announcements. Narrowing it
   belongs to the campaign issue that adds `marketing` and its consent gate.
-- **Newsletter opt-out is not propagated.** A confirmed unsubscribe suppresses
+- **Newsletter opt-out is still not propagated (K19.5 is NOT implemented here,
+  and cannot be yet).** K19.5 revokes newsletter consent for the brand only,
+  on an unsubscribe of MARKETING mail. Neither precondition exists: the
+  `purpose` CHECK admits only `transactional`/`security` (nothing marketing is
+  ever sent, so no unsubscribe can be one), and `awcms_newsletter_subscribers`
+  is keyed `(tenant, email)` with no brand dimension. Wiring it today would
+  either be dead code or revoke consent over a transactional message, which
+  K19.5 forbids. It belongs to the campaign issue that adds `marketing` and a
+  brand scope on consent. A confirmed unsubscribe suppresses
   the address in `email`; it does not change a `newsletter` subscriber
   (ADR-0103 owns consent) and nothing is called at Mailketing (no such API).
 - **The deployment sender gets no callback.** It has no account to bind to, and
@@ -538,17 +593,16 @@ where that endpoint would accept it, and otherwise rendered **disabled with its
 reason** (not permitted, routing off, not connected, not ready, not assigned as
 operator, brand scope not held). It applies to later messages only.
 
-**Shown as not available yet, disabled and explained:** a test send (needs an
-allow-listed address and a confirmation step that do not exist) and remote
-list/campaign management (Mailketing has no documented API for it). Mailketing
-is outbound only; the page says there is no inbox.
+**Shown as not available yet, disabled and explained:** remote list/campaign
+management (Mailketing has no documented API for it). Mailketing is outbound
+only; the page says there is no inbox. The test send (#1521) is its own section
+below.
 
-Not here (recorded follow-ups of #1162): the Mailketing webhook callback
-management and the provider-event quarantine review queue
-(`email.webhook.*`, `email.provider_events.approve`), a message-level queue
-list, "use the deployment sender" as an explicit default, a connect wizard
-(`channel_accounts` #1154), a test send, and an approval flow for disconnect or
+Not here (recorded follow-ups of #1162): a connect wizard (`channel_accounts`
+#1154) and an approval flow for disconnect or
 rotation (the endpoints exist under `channel_accounts` with step-up and audit).
+The webhook callbacks, the quarantine, the message queue and "use the
+deployment sender" are below.
 
 Open decisions: the sender address is masked on this screen (the API never
 returns it); whether operators should see it whole is a product decision. The
@@ -560,6 +614,148 @@ login is in; when a tenant-wide default exists but names a sender the caller
 cannot see, the deployment lane's "is default" is unknown (`null`) and the page
 says the default is not shown, instead of claiming the deployment sender; health
 facts are loaded only for the accounts the caller may see.
+
+## Admin screens: webhooks, queue and deployment sender (Issue #1162)
+
+Three additions to the email admin group, each with a navigation entry in the
+same change, a real page, and the endpoints' own permission enforced and seeded
+(no new migration: `sql/014`, `sql/347` and `sql/380` already seed every key).
+
+**`/admin/email-webhooks`** (`email.webhook.read`; `.configure` and
+`email.provider_events.approve` gate the controls):
+
+- the callback address of each Mailketing account (status, last event, issued);
+  **issue or rotate** (`POST /email/webhook-callbacks`, confirmation first when
+  the account already has a live address) and **revoke**
+  (`POST .../{id}/revoke`). The new address is shown **once**, written into a
+  read-only field by the page script from the one response that carries it; it
+  is never in the HTML the server sent, only its hash is stored, and a lost
+  address is recovered by issuing a new one. The address uses the origin the
+  operator is browsing, so behind a proxy that rewrites the host it must be
+  checked before it is pasted into the vendor dashboard;
+- the **quarantine** of provider-reported events, filtered by review status
+  (default `pending`), keyset-paged by an opaque cursor (`?cursor=`, no offset),
+  every row marked unauthenticated, recipients masked, a click as its link host
+  only. **Confirm into suppression** and **Dismiss**
+  (`POST /email/provider-events/{id}/review`) are offered only to a caller
+  holding `provider_events.approve`, only on a `pending` bounce or unsubscribe,
+  and each asks for confirmation. A soft bounce below the threshold is refused by
+  the endpoint and the page says why;
+- visibility is the API's: per account through `canUseAccount(..., "viewer")`,
+  so another tenant, an account assigned to somebody else and an account outside
+  the caller's business scope contribute neither callbacks nor events. A channel
+  registry that cannot load is "unavailable", never an empty list; one switched
+  off says so. The application function is
+  `application/email-webhooks-screen.ts`.
+
+**`/admin/email-queue`** (`email.message.read`; `email.message.cancel` gates the
+control): the outbound queue, newest first, optionally by status, keyset-paged
+(opaque cursor, a filter change drops it). The recipient is the masked column;
+the raw address is never selected. **Cancel message** is offered only for
+`queued` and `retry_wait`, the statuses the endpoint can still cancel; other rows
+say "Cannot be cancelled now". Cancel is idempotent by state (a repeat is
+`409 NOT_CANCELLABLE`), so it sends no `Idempotency-Key`. "Sent" means accepted by
+the provider, not delivered.
+
+**`/admin/email-senders`** gains **Use the deployment sender as the default**:
+an explicit tenant-wide `PUT /email/sender-policy` with
+`defaultSenderAccountId: null`. It is offered only to a caller holding
+`sender_policy.configure`, when routing is on and a tenant sender is currently
+the default (so it is never a no-op), not to a brand-confined caller, and it
+applies to later messages only. Brand-level "use the deployment sender" is not
+offered; the endpoint supports it, the page does not.
+
+Open decision: whether operators may see the full sender address. It stays
+**masked** on every screen (fail-closed; the API never returns it) until a
+maintainer decides. The constrained test send is the next section.
+
+## Test send (Issue #1521, follow-up of #1162)
+
+`POST /api/v1/email/senders/{accountId}/test-send` queues ONE fixed message as a
+ready tenant-owned Mailketing sender, and **Send a test email** on
+`/admin/email-senders` drives it. It exists so an operator can prove "this sender
+delivers" without composing mail, and it is shaped so it cannot be used for
+anything else:
+
+- **Permission:** a NEW key, `email.senders.test` (`sql/468`, declared in
+  `module.ts`, enforced by the route; `test` is a high-risk action). It is not
+  `email.senders.use`: choosing the sender of an announcement does not allow
+  firing probe mail. Existing tenants need
+  `bun run identity-access:permissions:backfill` before their roles hold it.
+- **Who may be mailed:** the caller's OWN login address (their active identity's
+  `login_identifier`), or an address on the tenant's allowlist
+  (`awcms_email_test_recipients`, a hash plus a masked form, never the address,
+  tenant-scoped under FORCE RLS). Anything else is one
+  `422 RECIPIENT_NOT_ALLOWED`, which does not say whether the address was
+  somebody else's, unknown or merely unlisted.
+- **Which sender:** a connected, verified sender identity of THIS tenant that the
+  caller operates under the `channel_accounts` rules, passing the same
+  verdict (`resolveEmailSender`) and freshness gate
+  (`evaluateEmailSenderHealth`) the dispatcher applies. An unknown id, another
+  tenant's id, an unoperable sender and one that is not ready are one
+  `422 SENDER_UNAVAILABLE`.
+- **How:** an ordinary outbox row (`category = template_key = system.test_send`,
+  `purpose = transactional`, `sender_selection = explicit`) with content owned by
+  the code (`domain/email-test-send.ts`), never a tenant template, no variable.
+  No provider call happens in the request. `email:dispatch` sends it later,
+  applying the suppression re-check and the sender-health gate like any message,
+  and the outcome shows on `/admin/email-queue`. Suppression is deliberately NOT
+  decided at enqueue, so the endpoint is not an oracle for the suppression list:
+  a suppressed recipient is queued and then marked `suppressed`.
+- **Safeguards:** `confirm: true` in the body (`400` otherwise; the UI's dialog
+  names the sender and the masked recipient, but the endpoint is the control),
+  a mandatory `Idempotency-Key` (a replay answers the stored response and sends
+  nothing more; the request hash carries the recipient's hash, never the
+  address), a signed-in person (a machine credential is refused), at most 3 tests
+  per sender and 10 per tenant per hour counted from the queue under a
+  per-tenant advisory lock (`429 RATE_LIMITED`; a cancelled test still counts),
+  and an audit row at `warning` with ids and codes only. The raw recipient is in
+  the queue row (the dispatcher needs it) and nowhere else; the response and the
+  audit row carry the masked form or nothing.
+- **Screen:** the control is live only for a caller holding the key, with tenant
+  senders on, and for a sender that is ready now; otherwise it is disabled with
+  the reason.
+
+Open decisions: (1) The system has no separate "verified login address" flag, so
+"own verified login address" means the caller's active login identifier when it
+is an email address. (2) The subject line is stored in the tenant's default
+locale at enqueue; the body is rendered in the same locale at dispatch.
+
+### Managing the test-recipient list (Issue #1627)
+
+The allowlist of the section above has its own management surface, so an
+operator no longer adds rows by SQL:
+
+- **Routes:** `GET /api/v1/email/test-recipients` (the list, masked),
+  `POST /api/v1/email/test-recipients` (`{ recipient }`) and
+  `DELETE /api/v1/email/test-recipients/{id}`. On `/admin/email-senders` a
+  "Test-recipient list" section (shown only to a holder of the key) lists the
+  masked addresses with **Remove** and an **Add** form.
+- **Permission:** `email.test_recipients.manage` (`sql/490`, declared in
+  `module.ts`, enforced by all three routes; `manage` is a high-risk action). It
+  is not `email.senders.test`: whoever may fire a probe does not thereby decide
+  who may receive one. New tenants receive it on `owner`; existing tenants run
+  `bun run identity-access:permissions:backfill` (dry-run by default, `--commit`
+  to write) before their roles hold it.
+- **Safeguards:** a mandatory `Idempotency-Key` on both mutations (the request
+  hash carries the address's lookup hash, never the address), a signed-in person
+  (a machine credential is refused), at most 25 addresses per tenant
+  (`409 LIST_FULL`, counted under a per-tenant advisory lock), adding an address
+  already listed is a no-op (`200 alreadyListed`), and removal is a hard DELETE
+  whose unknown, other-tenant and malformed ids are one `404`. Each change writes
+  an audit row at `warning` with the id and the MASKED address only.
+- **Grant:** `awcms_app` gains exactly INSERT and DELETE on
+  `awcms_email_test_recipients` (SELECT was already held); UPDATE stays revoked
+  because a row is never edited. FORCE RLS and the tenant isolation policy are
+  untouched. `security:readiness` pins the exact set
+  (`RETIRED_TENANT_TABLE_PRIVILEGES`) and `checkEmailTestRecipientsGrants` proves
+  it by behaviour as `awcms_app`.
+- **Decision recorded:** no step-up. ADR-0151 asks for step-up on credential
+  management; this list holds no credential, every send still needs
+  `email.senders.test`, a mandatory confirmation and a rate limit, and the
+  sibling email mutations (sender policy, webhook callbacks) take none. A
+  later change that wants more can declare `requiresMfaEnrolment: true` on the
+  permission (ADR-0141) without a migration.
 
 ## Disabled / offline-LAN behavior
 

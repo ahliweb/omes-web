@@ -148,6 +148,22 @@ export const DOCUMENTED_EXCEPTIONS: readonly {
       "tables."
   })),
   ...[
+    "awcms_crm_follow_up_tasks",
+    "awcms_crm_follow_up_task_actions",
+    "awcms_crm_follow_up_notifications"
+  ].map((table) => ({
+    table,
+    excusedOwner: TOOLING,
+    reason:
+      "`scripts/security-readiness.ts` `probeCrmFollowUpRetentionFloors` " +
+      "(Issue #1485) seeds a throwaway tenant and back-dated follow-up tasks, " +
+      "actions and notifications inside ONE transaction that it ALWAYS rolls " +
+      "back (it throws a sentinel), assumes `awcms_worker`, and proves the " +
+      "retention DELETE removes exactly the three rows past their window. " +
+      "Nothing it writes is ever committed, so it is a behavioural probe of " +
+      "the floors, not a second writer of these tables."
+  })),
+  ...[
     "awcms_tenants",
     "awcms_channel_accounts",
     "awcms_channel_webhook_subscriptions",
@@ -207,6 +223,17 @@ export const DOCUMENTED_EXCEPTIONS: readonly {
       "opt-in, domain events and deliveries) are expected to be REFUSED, never " +
       "succeed, and roll back with the rest."
   })),
+  {
+    table: "awcms_email_sender_dns_evidence",
+    excusedOwner: TOOLING,
+    reason:
+      "`scripts/lib/email-senders-verify-readiness.ts` (used by " +
+      "`security:readiness`, Issue #1479) assumes `awcms_email_senders_verify` " +
+      "INSIDE one transaction it ALWAYS rolls back (it throws a sentinel) and " +
+      "attempts the evidence writes the role must be refused (another domain, an " +
+      "ESP account) plus its one legitimate upsert. Nothing is committed: a " +
+      "behavioural probe of a row policy, not a second writer."
+  },
   ...[
     "awcms_channel_account_assignments",
     "awcms_profiles",
@@ -250,6 +277,7 @@ export const DOCUMENTED_EXCEPTIONS: readonly {
   ...[
     "awcms_social_publications",
     "awcms_social_publish_jobs",
+    "awcms_social_publish_attempts",
     "awcms_channel_account_health",
     "awcms_audit_events",
     "awcms_domain_events",
@@ -259,7 +287,8 @@ export const DOCUMENTED_EXCEPTIONS: readonly {
     excusedOwner: TOOLING,
     reason:
       "`scripts/security-readiness.ts` `probeSocialDispatchWriteBoundary` " +
-      "(Issue #1146, sql/373) seeds a throwaway tenant, a publication and jobs, " +
+      "(Issue #1146, sql/373; the #1145 credential-path review, sql/426 and " +
+      "sql/427) seeds a throwaway tenant, a publication and jobs, " +
       "then, as `awcms_social_dispatch`, attempts the legitimate and the " +
       "forbidden writes (each in a savepoint) inside ONE transaction that it " +
       "ALWAYS rolls back (it throws a sentinel). Nothing it writes is ever " +
@@ -290,7 +319,32 @@ export const DOCUMENTED_EXCEPTIONS: readonly {
       "throws a sentinel when the write is wrongly accepted), so nothing is ever " +
       "committed: a behavioural probe of the row policy and the append-only " +
       "grant, not a second writer of these tables. Confined to that one function."
-  }))
+  })),
+  {
+    // The probe's `UPDATE awcms_abac_policy_versions`, run as `awcms_app` in a
+    // savepoint. NOT a seed: the database is expected to refuse it (42501),
+    // and the probe reports a finding if it does not.
+    table: "awcms_abac_policy_versions",
+    excusedOwner: TOOLING,
+    reason:
+      "`scripts/lib/abac-policy-version-readiness.ts` " +
+      "`probeAbacPolicyVersionBump` (Issue #1482, sql/432) attempts ONE direct " +
+      "UPDATE of the version row as `awcms_app`, inside a savepoint of a " +
+      "transaction it ALWAYS rolls back, and requires it to be refused. The " +
+      "only real writer of the table is the SECURITY DEFINER trigger."
+  },
+  {
+    table: "awcms_abac_policies",
+    excusedOwner: TOOLING,
+    reason:
+      "`scripts/lib/abac-policy-version-readiness.ts` " +
+      "`probeAbacPolicyVersionBump` (used by `security:readiness`, Issue #1482, " +
+      "sql/432) inserts, updates and deletes ONE throwaway policy row of a " +
+      "throwaway tenant INSIDE a transaction it ALWAYS rolls back, to prove the " +
+      "version trigger moves the tenant's version on every write kind. Nothing " +
+      "is ever committed: a behavioural probe of a trigger, not a second " +
+      "writer of ABAC policies."
+  }
 ];
 
 function accountableOwners(table: string, owners: readonly string[]): string[] {

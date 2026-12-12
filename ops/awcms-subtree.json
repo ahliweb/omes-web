@@ -3,6 +3,6 @@
   "remote": "awcms",
   "branch": "main",
   "prefix": "apps/cms",
-  "lastSyncCommit": "feb9332b2c421bed0ece7ce99c6988f3515ff274",
+  "lastSyncCommit": "ee22dc24884210f1afb25f02dfcf62cb41bce1d2",
   "productTagPattern": "^v\\d+\\.\\d+\\.\\d+$"
 }

@@ -3,6 +3,9 @@
  * the clean input passes, and the specific breakage turns it red.
  */
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import {
   buildCycloneDx,
@@ -11,10 +14,12 @@ import {
   exceptionMatches,
   expressionAllowed,
   installPathOf,
+  isolatedStoreReader,
   licenseFindings,
   parseBunLock,
   parseJsonc,
   parseRootDependencies,
+  parseWorkspaceDependencies,
   purlOf,
   requiredReachable,
   resolveDependencyKey,
@@ -453,6 +458,105 @@ describe("CycloneDX", () => {
       for (const target of edge.dependsOn) {
         expect(refs.has(target), target).toBe(true);
       }
+    }
+  });
+});
+
+// Downstream divergence (omes-web): a multi-workspace lock with Bun's isolated
+// linker layout, which the hoisted-layout assumptions above do not describe.
+describe("workspace lock, isolated linker layout", () => {
+  const WORKSPACE_LOCK = `{
+    "lockfileVersion": 2,
+    "workspaces": {
+      "": { "name": "root" },
+      "apps/one": { "name": "one", "dependencies": { "a": "^1.0.0", "t": "^7.0.0", }, },
+      "apps/two": { "name": "two", "devDependencies": { "@s/b": "^2.0.0", }, },
+    },
+    "packages": {
+      "one": ["one@workspace:apps/one"],
+      "two": ["two@workspace:apps/two"],
+      "@s/b": ["@s/b@2.0.0", "", {}, "sha512-AAAA"],
+      "a": ["a@1.0.0", "", {}, "sha512-BBBB"],
+      "t": ["t@6.0.0", "", {}, "sha512-CCCC"],
+      "one/t": ["t@7.0.0", "", {}, "sha512-DDDD"],
+    }
+  }`;
+
+  test("the root entry has no dependencies, so every member's are the roots", () => {
+    expect(parseRootDependencies(WORKSPACE_LOCK)).toEqual([]);
+    expect(parseWorkspaceDependencies(WORKSPACE_LOCK)).toEqual([
+      "@s/b",
+      "a",
+      "one/t"
+    ]);
+  });
+
+  test("a member-pinned dependency resolves to its own entry, not the hoisted copy", () => {
+    const packages = parseBunLock(WORKSPACE_LOCK);
+    const required = requiredReachable(
+      packages,
+      parseWorkspaceDependencies(WORKSPACE_LOCK)
+    );
+
+    expect([...required].sort()).toEqual(["@s/b", "a", "one/t"]);
+  });
+
+  test("with roots from the root entry alone nothing is required (the vacuous pass this guards against)", () => {
+    const packages = parseBunLock(WORKSPACE_LOCK);
+
+    expect(
+      requiredReachable(packages, parseRootDependencies(WORKSPACE_LOCK)).size
+    ).toBe(0);
+  });
+
+  test("the store reader finds a package by name and exact version, scopes spelled with +", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "license-store-"));
+
+    try {
+      const put = (dir: string, name: string, license: string) => {
+        const target = path.join(
+          root,
+          "node_modules/.bun",
+          dir,
+          "node_modules",
+          name
+        );
+
+        mkdirSync(target, { recursive: true });
+        writeFileSync(
+          path.join(target, "package.json"),
+          JSON.stringify({ name, license })
+        );
+      };
+
+      put("a@1.0.0", "a", "MIT");
+      put("@s+b@2.0.0+abcdef0123456789", "@s/b", "ISC");
+      put("a@1.0.01", "a", "GPL-3.0");
+
+      const read = isolatedStoreReader(root);
+
+      expect(read).not.toBeNull();
+      expect(read!({ name: "a", version: "1.0.0" })).toEqual({
+        name: "a",
+        license: "MIT"
+      });
+      expect(read!({ name: "@s/b", version: "2.0.0" })).toEqual({
+        name: "@s/b",
+        license: "ISC"
+      });
+      expect(read!({ name: "a", version: "9.9.9" })).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a hoisted install (no node_modules/.bun) keeps the install-path reader", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "license-hoisted-"));
+
+    try {
+      expect(isolatedStoreReader(root)).toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

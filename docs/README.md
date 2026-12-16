@@ -21,6 +21,7 @@ Architecture, schema, API, CMS workflow, storefront behaviour, testing, deployme
 | [`pengujian.md`](pengujian.md) | The four test tiers — which need PostgreSQL, which drive a real browser, and which do not |
 | [`deployment.md`](deployment.md) | Build vs. serve, environment variables, the production topology, published images, what the container may and may not reach |
 | [`alur-kerja-pengembangan.md`](alur-kerja-pengembangan.md) | Branching, real branch protection settings, changesets, the release cut |
+| [`ai-quality-adoption.md`](ai-quality-adoption.md) | Evidence-first quality checks and the concept-only licence boundaries of external references; documentation only |
 | [`template.md`](template.md) | The retained template mechanism (from awcms-one): `template:init`, the build-profile matrix, per-profile seeds, BjekMart as the reference example |
 
 ## What this directory does not duplicate

@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:13ee1ad199101f8fa7d42543a674e835768c09b8bc36f27c665046965c7fdd88 -->
+<!-- i18n-source-hash: sha256:a0db012e4972147b09fe5caf5a6d2f18cce8a1ca3fdbee5bf96bc543207c4d5b -->
 
 # Dokumentasi
 
@@ -23,6 +23,7 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`pengujian.md`](pengujian.id.md) | Empat tingkat tes — mana yang butuh PostgreSQL, mana yang menjalankan browser sungguhan, dan mana yang tidak |
 | [`deployment.md`](deployment.id.md) | Build vs. serve, variabel environment, topologi produksi, image yang dipublikasikan, apa yang boleh dan tidak boleh dijangkau container |
 | [`alur-kerja-pengembangan.md`](alur-kerja-pengembangan.id.md) | Branching, pengaturan branch protection nyata, changeset, pemotongan rilis |
+| [`ai-quality-adoption.md`](ai-quality-adoption.id.md) | Pemeriksaan kualitas berbasis bukti dan batas lisensi referensi eksternal hanya-konsep; hanya dokumentasi |
 | [`template.md`](template.id.md) | Mekanisme template yang dipertahankan (dari awcms-one): `template:init`, matriks profil build, seed per profil, BjekMart sebagai contoh referensi |
 
 ## Apa yang tidak diduplikasi direktori ini

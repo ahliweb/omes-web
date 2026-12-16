@@ -15,6 +15,7 @@ Architecture, schema, API, CMS workflow, storefront behaviour, testing, deployme
 | [`cms.md`](cms.md) | Authoring, the product state machine, permissions, audit logging, media, taxonomy |
 | [`routing.md`](routing.md) | Every storefront route and how `getStaticPaths()` derives it |
 | [`seo.md`](seo.md) | Metadata, `Product` JSON-LD, and the XSS defence around it |
+| [`input-validation-and-sanitization.md`](input-validation-and-sanitization.md) | Internal cross-portfolio standard (DL-190): server-side allow-list validation, per-context output encoding, parameterized SQL, negative tests, and the review checklist |
 | [`aksesibilitas.md`](aksesibilitas.md) | What is in place, and how it is verified — a real axe-core run in CI, not only by reading code |
 | [`responsif.md`](responsif.md) | The mostly-fluid grid, and how it is verified — a real browser checking for overflow in CI, not only by reading code |
 | [`ui-ux.md`](ui-ux.md) | The design system: tokens, product imagery, computed badge contrast, price/stock presentation |

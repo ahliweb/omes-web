@@ -1,6 +1,6 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](README.md)
 
-<!-- i18n-source-hash: sha256:13ee1ad199101f8fa7d42543a674e835768c09b8bc36f27c665046965c7fdd88 -->
+<!-- i18n-source-hash: sha256:e8cee7b78641330f2b80826fecaf0409a43fa2de3214c71d45f3f5aeb24a4f30 -->
 
 # Dokumentasi
 
@@ -17,6 +17,7 @@ Dokumentasi arsitektur, skema, API, alur kerja CMS, perilaku storefront, penguji
 | [`cms.md`](cms.id.md) | Authoring, mesin status produk/pesanan/flash-sale, izin, log audit, media, taksonomi |
 | [`routing.md`](routing.id.md) | Peta URL publik lengkap — katalog, berita, halaman runtime commerce, pengalihan legacy |
 | [`seo.md`](seo.id.md) | Metadata, JSON-LD per jenis halaman, sitemap, feed, dan peta pengalihan legacy |
+| [`input-validation-and-sanitization.id.md`](input-validation-and-sanitization.id.md) | Standar lintas-portofolio internal (DL-190): validasi daftar putih di sisi server, penyandian per konteks keluaran, SQL berparameter, uji negatif, dan checklist review |
 | [`aksesibilitas.md`](aksesibilitas.id.md) | Apa yang sudah ada, dan bagaimana itu diverifikasi — jalankan axe-core sungguhan di CI, bukan sekadar membaca kode |
 | [`responsif.md`](responsif.id.md) | Grid yang sebagian besar fluid, dan bagaimana itu diverifikasi — browser sungguhan memeriksa overflow di CI, bukan sekadar membaca kode |
 | [`ui-ux.md`](ui-ux.id.md) | Sistem desain: token, gambar produk, kontras lencana terhitung, presentasi harga/stok |

@@ -11,7 +11,7 @@
 # against a privileged connection before this container's first start
 # (docs/awcms/deployment-profiles.md §Model dua-peran basis data).
 
-FROM oven/bun:1.4.4 AS base
+FROM oven/bun:1.5.0 AS base
 
 # The perl-base CVE workaround (#833) below is KEPT. Re-checked against the
 # 1.4.4 image (2026-10-24, #1172): `docker run --rm --entrypoint dpkg
